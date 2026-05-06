@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-var-requires */
 import fs from "fs-extra";
 import path from "node:path";
 import { glob } from "glob";
@@ -268,6 +267,59 @@ function inferModelsFromEndpoints(endpoints) {
   }));
 }
 
+// -------------------------
+// Relationship detection from nested routes
+// -------------------------
+function singularize(word) {
+  if (!word) return word;
+  if (word.endsWith("ies")) return word.slice(0, -3) + "y";
+  if (word.endsWith("ses") || word.endsWith("xes") || word.endsWith("zes")) return word.slice(0, -2);
+  if (word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+export function detectRelationships(endpoints) {
+  const seen = new Set();
+  const relationships = [];
+
+  for (const ep of endpoints) {
+    const route = ep.route || ep.path || "";
+    const segments = route.split("/").filter(Boolean);
+
+    for (let i = 0; i < segments.length - 2; i++) {
+      const parentSegment = segments[i];
+      const paramSegment = segments[i + 1];
+      const childSegment = segments[i + 2];
+
+      if (
+        parentSegment === "api" ||
+        /^v\d+$/i.test(parentSegment) ||
+        !paramSegment.startsWith(":")
+      ) continue;
+
+      const parentName = toTitleCase(singularize(parentSegment));
+      const childName = toTitleCase(singularize(childSegment));
+
+      if (!parentName || !childName || parentName === childName) continue;
+
+      const key = `${parentName}:${childName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const foreignKey = parentName.charAt(0).toLowerCase() + parentName.slice(1) + "Id";
+
+      relationships.push({
+        parent: parentName,
+        child: childName,
+        type: "oneToMany",
+        foreignKey,
+      });
+    }
+  }
+
+  return relationships;
+}
+
 function seedValueForType(t) {
   if (t === "Number") return 1;
   if (t === "Boolean") return true;
@@ -394,18 +446,19 @@ export async function analyzeFrontend(srcPath) {
         if (!apiPath) return;
 
         const route = normalizeRouteForBackend(apiPath.split("?")[0]);
+        const normalizedRoute = route.replace(/\/+/g, "/").replace(/\/$/, "") || "/";
         const controllerName = deriveControllerNameFromUrl(apiPath);
-        const actionName = deriveActionName(method, route);
+        const actionName = deriveActionName(method, normalizedRoute);
 
-        const key = `${method}:${route}`;
+        const key = `${method}:${normalizedRoute}`;
         if (!endpoints.has(key)) {
           endpoints.set(key, {
             path: apiPath,
-            route,
+            route: normalizedRoute,
             method,
             controllerName,
             actionName,
-            pathParams: extractPathParams(route),
+            pathParams: extractPathParams(normalizedRoute),
             queryParams: extractQueryParamsFromUrl(apiPath),
             schemaFields,
             requestBody: schemaFields ? { fields: schemaFields } : null,
@@ -434,14 +487,16 @@ export async function analyze(projectRoot = process.cwd()) {
   const models = inferModelsFromEndpoints(endpoints);
   const seeds = generateSeedsFromModels(models, 3);
   const guessedDb = guessDbTypeFromRepo(rootDir, endpoints);
+  const relationships = detectRelationships(endpoints);
 
   return {
     rootDir: normalizeSlashes(rootDir),
     endpoints,
+    relationships,
     dbInsights: {
-      guessedDb, // mongodb-mongoose | sql-prisma 
-      models,    // inferred entities + fields
-      seeds,     // dummy seed rows
+      guessedDb,
+      models,
+      seeds,
     },
   };
 }

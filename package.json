@@ -1,6 +1,6 @@
 {
   "name": "create-backlist",
-  "version": "7.0.1",
+  "version": "7.2.0",
   "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI.",
   "type": "module",
   "bin": {
@@ -19,6 +19,7 @@
   "dependencies": {
     "@babel/parser": "^7.22.7",
     "@babel/traverse": "^7.22.8",
+    "@clack/prompts": "^0.7.0",
     "axios": "^1.13.1",
     "chalk": "^5.3.0",
     "ejs": "^3.1.9",

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --check src/generators/dotnet.js)",
+      "Bash(node --check src/generators/java.js)",
+      "Bash(node --check src/generators/python.js)",
+      "Bash(node --check src/analyzer.js)",
+      "Bash(git rm *)"
+    ]
+  }
+}

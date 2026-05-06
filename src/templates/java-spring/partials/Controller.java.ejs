@@ -27,7 +27,7 @@ public class <%= controllerName %>Controller {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<<%= controllerName %>> one(@PathVariable String id) {
+  public ResponseEntity<<%= controllerName %>> one(@PathVariable Long id) {
     return service.findById(id)
       .map(ResponseEntity::ok)
       .orElse(ResponseEntity.notFound().build());
@@ -39,14 +39,14 @@ public class <%= controllerName %>Controller {
   }
 
   @PutMapping("/{id}")
-  public ResponseEntity<<%= controllerName %>> update(@PathVariable String id, @RequestBody <%= controllerName %> m) {
+  public ResponseEntity<<%= controllerName %>> update(@PathVariable Long id, @RequestBody <%= controllerName %> m) {
     return service.update(id, m)
       .map(ResponseEntity::ok)
       .orElse(ResponseEntity.notFound().build());
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable String id) {
+  public ResponseEntity<Void> delete(@PathVariable Long id) {
     return service.delete(id)
       ? ResponseEntity.noContent().build()
       : ResponseEntity.notFound().build();

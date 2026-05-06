@@ -1,0 +1,103 @@
+import { faker } from '@faker-js/faker';
+<% if (dbType === 'mongoose') { %>
+import mongoose from 'mongoose';
+<% models.forEach(m => { %>
+import <%= m.name %> from '../src/models/<%= m.name %>.model.js';
+<% }); %>
+
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/<%= projectName %>';
+
+async function seed() {
+  await mongoose.connect(MONGO_URI);
+  console.log('Connected to MongoDB for seeding...');
+
+<% models.forEach(m => { %>
+  await <%= m.name %>.deleteMany({});
+  const <%= m.name.toLowerCase() %>Data = Array.from({ length: 10 }, () => ({
+<% m.fields.forEach(f => { %>
+<% if (f.name === 'email') { %>
+    email: faker.internet.email(),
+<% } else if (f.name === 'name') { %>
+    name: faker.person.fullName(),
+<% } else if (f.name === 'password') { %>
+    password: faker.internet.password(),
+<% } else if (f.type === 'Number') { %>
+    <%= f.name %>: faker.number.int({ min: 1, max: 1000 }),
+<% } else if (f.type === 'Boolean') { %>
+    <%= f.name %>: faker.datatype.boolean(),
+<% } else { %>
+    <%= f.name %>: faker.lorem.word(),
+<% } %>
+<% }); %>
+  }));
+  await <%= m.name %>.insertMany(<%= m.name.toLowerCase() %>Data);
+  console.log('<%= m.name %>: seeded 10 records');
+<% }); %>
+
+  await mongoose.disconnect();
+  console.log('Seeding complete.');
+}
+<% } else { %>
+import { prisma } from '../src/db.js';
+
+async function seed() {
+  console.log('Seeding database...');
+
+<% models.forEach(m => { %>
+  await prisma.<%= m.name.charAt(0).toLowerCase() + m.name.slice(1) %>.deleteMany({});
+  for (let i = 0; i < 10; i++) {
+    await prisma.<%= m.name.charAt(0).toLowerCase() + m.name.slice(1) %>.create({
+      data: {
+<% m.fields.forEach(f => { %>
+<% if (f.name === 'email') { %>
+        email: faker.internet.email(),
+<% } else if (f.name === 'name') { %>
+        name: faker.person.fullName(),
+<% } else if (f.name === 'password') { %>
+        password: faker.internet.password(),
+<% } else if (f.type === 'Number' || f.type === 'Int') { %>
+        <%= f.name %>: faker.number.int({ min: 1, max: 1000 }),
+<% } else if (f.type === 'Boolean') { %>
+        <%= f.name %>: faker.datatype.boolean(),
+<% } else { %>
+        <%= f.name %>: faker.lorem.word(),
+<% } %>
+<% }); %>
+      },
+    });
+  }
+  console.log('<%= m.name %>: seeded 10 records');
+<% }); %>
+
+  await prisma.$disconnect();
+  console.log('Seeding complete.');
+}
+<% } %>
+
+const isDestroy = process.argv.includes('-d');
+
+if (isDestroy) {
+<% if (dbType === 'mongoose') { %>
+  import('mongoose').then(async (m) => {
+    await m.default.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/<%= projectName %>');
+<% models.forEach(m => { %>
+    await <%= m.name %>.deleteMany({});
+<% }); %>
+    await m.default.disconnect();
+    console.log('All data destroyed.');
+  });
+<% } else { %>
+  (async () => {
+<% models.forEach(m => { %>
+    await prisma.<%= m.name.charAt(0).toLowerCase() + m.name.slice(1) %>.deleteMany({});
+<% }); %>
+    await prisma.$disconnect();
+    console.log('All data destroyed.');
+  })();
+<% } %>
+} else {
+  seed().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}

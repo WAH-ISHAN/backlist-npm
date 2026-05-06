@@ -1,0 +1,70 @@
+<% if (dbType === 'mongoose') { %>
+import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import * as bcrypt from 'bcryptjs';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @InjectModel('User') private readonly userModel: Model<any>,
+    private readonly jwtService: JwtService,
+  ) {}
+
+  async register(name: string, email: string, password: string) {
+    const existing = await this.userModel.findOne({ email });
+    if (existing) throw new ConflictException('Email already in use');
+
+    const hashed = await bcrypt.hash(password, 12);
+    const user = await this.userModel.create({ name, email, password: hashed });
+    const token = this.jwtService.sign({ id: user._id, email: user.email });
+    return { token, user: { id: user._id, name: user.name, email: user.email } };
+  }
+
+  async login(email: string, password: string) {
+    const user = await this.userModel.findOne({ email });
+    if (!user) throw new UnauthorizedException('Invalid credentials');
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) throw new UnauthorizedException('Invalid credentials');
+
+    const token = this.jwtService.sign({ id: user._id, email: user.email });
+    return { token, user: { id: user._id, name: user.name, email: user.email } };
+  }
+}
+<% } else { %>
+import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
+import * as bcrypt from 'bcryptjs';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+  ) {}
+
+  async register(name: string, email: string, password: string) {
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ConflictException('Email already in use');
+
+    const hashed = await bcrypt.hash(password, 12);
+    const user = await this.prisma.user.create({ data: { name, email, password: hashed } });
+    const token = this.jwtService.sign({ id: user.id, email: user.email });
+    return { token, user: { id: user.id, name: user.name, email: user.email } };
+  }
+
+  async login(email: string, password: string) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw new UnauthorizedException('Invalid credentials');
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) throw new UnauthorizedException('Invalid credentials');
+
+    const token = this.jwtService.sign({ id: user.id, email: user.email });
+    return { token, user: { id: user.id, name: user.name, email: user.email } };
+  }
+}
+<% } %>

@@ -1,0 +1,19 @@
+import { Router } from 'express';
+<% endpoints.forEach(ep => { %>
+import { <%= ep.controllerName %>Controller } from '../controllers/<%= ep.controllerName %>.controller.js';
+<% }); %>
+
+const router = Router();
+
+<% const grouped = {}; endpoints.forEach(ep => { if (!grouped[ep.controllerName]) grouped[ep.controllerName] = []; grouped[ep.controllerName].push(ep); }); %>
+<% Object.entries(grouped).forEach(([ctrl, eps]) => { %>
+// --- <%= ctrl %> routes ---
+<% eps.forEach(ep => {
+  const method = ep.method.toLowerCase();
+  const routePath = ep.route.replace(/^\/api/, '');
+%>
+router.<%= method %>('<%= routePath %>', <%= ctrl %>Controller.<%= ep.functionName %>);
+<% }); %>
+<% }); %>
+
+export default router;

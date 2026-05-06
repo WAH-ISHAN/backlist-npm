@@ -118,11 +118,7 @@ export const createUsers = async (req: Request, res: Response) => {
 | Feature | Description |
 | --- | --- |
 | **🤖 AST-Powered Engine** | Uses advanced static analysis to detect endpoints dynamically. Superior to Regex because it understands code structure. |
-| **🌐 Polyglot Support** | **One Tool, Four Stacks.** <br>
-
-<br>✅ **Node.js** (Production Ready)<br>
-
-<br>🚀 **Python, Java, C#** (Beta Support) |
+| **🌐 Polyglot Support** | **One Tool, Four Stacks.** ✅ Node.js (Production Ready), 🚀 Python, Java, C# (Beta Support) |
 | **🐳 Auto-Dockerization** | Instantly generates optimized `Dockerfile` and `docker-compose.yml` for zero-config deployment. |
 | **🧠 Active Context Analysis** | Smartly prioritizes scanning the file currently open in your VS Code editor to capture complex endpoints missed by global scans. |
 | **⚡ Zero-Config Boilerplate** | No manual setup. It scaffolds folders, installs dependencies (`package.json`, `pom.xml`, `requirements.txt`), and starts the server. |
@@ -182,8 +178,3 @@ Give us a ⭐ on GitHub if this saved you time!
 ---
 
 *Built with ❤️ for builders by [W.A.H. ISHAN](https://github.com/WAH-ISHAN).*
-
-```
-
----
-

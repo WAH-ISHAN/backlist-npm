@@ -1,0 +1,51 @@
+<% if (dbType === 'mongoose') { %>
+import <%= modelName %> from '../models/<%= modelName %>.model.js';
+
+export class <%= modelName %>Service {
+
+  static async getAll() {
+    return <%= modelName %>.find();
+  }
+
+  static async getById(id) {
+    return <%= modelName %>.findById(id);
+  }
+
+  static async create(data) {
+    return <%= modelName %>.create(data);
+  }
+
+  static async update(id, data) {
+    return <%= modelName %>.findByIdAndUpdate(id, data, { new: true, runValidators: true });
+  }
+
+  static async delete(id) {
+    return <%= modelName %>.findByIdAndDelete(id);
+  }
+}
+<% } else { %>
+import { prisma } from '../db.js';
+
+export class <%= modelName %>Service {
+
+  static async getAll() {
+    return prisma.<%= modelName.charAt(0).toLowerCase() + modelName.slice(1) %>.findMany();
+  }
+
+  static async getById(id) {
+    return prisma.<%= modelName.charAt(0).toLowerCase() + modelName.slice(1) %>.findUnique({ where: { id } });
+  }
+
+  static async create(data) {
+    return prisma.<%= modelName.charAt(0).toLowerCase() + modelName.slice(1) %>.create({ data });
+  }
+
+  static async update(id, data) {
+    return prisma.<%= modelName.charAt(0).toLowerCase() + modelName.slice(1) %>.update({ where: { id }, data });
+  }
+
+  static async delete(id) {
+    return prisma.<%= modelName.charAt(0).toLowerCase() + modelName.slice(1) %>.delete({ where: { id } });
+  }
+}
+<% } %>

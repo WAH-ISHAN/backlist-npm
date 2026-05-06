@@ -1,11 +1,11 @@
-const chalk = require("chalk");
-const fs = require("fs-extra");
-const path = require("path");
-const axios = require("axios");
-const unzipper = require("unzipper");
+import chalk from "chalk";
+import fs from "fs-extra";
+import path from "node:path";
+import axios from "axios";
+import unzipper from "unzipper";
 
-const { analyzeFrontend } = require("../analyzer");
-const { renderAndWrite, getTemplatePath } = require("./template");
+import { analyzeFrontend } from "../analyzer.js";
+import { renderAndWrite, getTemplatePath } from "./template.js";
 
 function sanitizeArtifactId(name) {
   return String(name || "backend")
@@ -101,7 +101,7 @@ function buildModelsFromEndpoints(endpoints) {
   return modelsToGenerate;
 }
 
-async function generateJavaProject(options) {
+export async function generateJavaProject(options) {
   const { projectDir, projectName, frontendSrcDir } = options;
 
   const groupId = "com.backlist.generated";
@@ -172,14 +172,16 @@ async function generateJavaProject(options) {
     await fs.ensureDir(javaSrcRoot);
 
     if (modelsToGenerate.size > 0) {
-      console.log(chalk.blue("  -> Generating Java entities, repositories, and controllers..."));
+      console.log(chalk.blue("  -> Generating Java entities, repositories, services, and controllers..."));
 
       const entityDir = path.join(javaSrcRoot, "model");
       const repoDir = path.join(javaSrcRoot, "repository");
+      const serviceDir = path.join(javaSrcRoot, "service");
       const controllerDir = path.join(javaSrcRoot, "controller");
 
       await fs.ensureDir(entityDir);
       await fs.ensureDir(repoDir);
+      await fs.ensureDir(serviceDir);
       await fs.ensureDir(controllerDir);
 
       for (const model of modelsToGenerate.values()) {
@@ -190,24 +192,27 @@ async function generateJavaProject(options) {
           group: groupId,
           model,
           modelName: model.name,
-          controllerName: model.name // Added to fix Controller.java.ejs error
+          controllerName: model.name
         };
 
-        // Render Entity
         await renderAndWrite(
           getTemplatePath("java-spring/partials/Entity.java.ejs"),
           path.join(entityDir, `${model.name}.java`),
           commonData
         );
 
-        // Render Repository
         await renderAndWrite(
           getTemplatePath("java-spring/partials/Repository.java.ejs"),
           path.join(repoDir, `${model.name}Repository.java`),
           commonData
         );
 
-        // Render Controller
+        await renderAndWrite(
+          getTemplatePath("java-spring/partials/Service.java.ejs"),
+          path.join(serviceDir, `${model.name}Service.java`),
+          commonData
+        );
+
         await renderAndWrite(
           getTemplatePath("java-spring/partials/Controller.java.ejs"),
           path.join(controllerDir, `${model.name}Controller.java`),
@@ -220,6 +225,18 @@ async function generateJavaProject(options) {
 
     await appendApplicationProperties(projectDir, artifactId);
 
+    console.log(chalk.blue("  -> Generating Docker files..."));
+    await renderAndWrite(
+      getTemplatePath("java-spring/partials/Dockerfile.ejs"),
+      path.join(projectDir, "Dockerfile"),
+      { projectName, artifactId }
+    );
+    await renderAndWrite(
+      getTemplatePath("java-spring/partials/docker-compose.yml.ejs"),
+      path.join(projectDir, "docker-compose.yml"),
+      { projectName, artifactId }
+    );
+
     console.log(chalk.green("  -> Java (Spring Boot) backend generation is complete!"));
   } catch (error) {
     if (error && error.response && error.response.status) {
@@ -229,5 +246,3 @@ async function generateJavaProject(options) {
     throw error;
   }
 }
-
-module.exports = { generateJavaProject };

@@ -1,0 +1,18 @@
+import mongoose from 'mongoose';
+
+const <%= modelName %>Schema = new mongoose.Schema({
+<% fields.forEach((field, i) => { -%>
+  <%= field.name %>: {
+    type: <%= field.type %>,
+<% if (field.isUnique) { -%>
+    unique: true,
+<% } -%>
+<% if (field.name === 'email') { -%>
+    lowercase: true,
+    trim: true,
+<% } -%>
+  },
+<% }); -%>
+}, { timestamps: true });
+
+export default mongoose.model('<%= modelName %>', <%= modelName %>Schema);

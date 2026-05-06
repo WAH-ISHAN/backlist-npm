@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: <%= projectName %>-app
+    ports:
+      - '<%= port %>:<%= port %>'
+    env_file:
+      - .env
+    depends_on:
+<% if (dbType === 'mongoose') { %>
+      - mongo
+<% } else { %>
+      - postgres
+<% } %>
+    restart: unless-stopped
+
+<% if (dbType === 'mongoose') { %>
+  mongo:
+    image: mongo:7
+    container_name: <%= projectName %>-mongo
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo_data:/data/db
+<% } else { %>
+  postgres:
+    image: postgres:16-alpine
+    container_name: <%= projectName %>-postgres
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: <%= projectName %>
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+<% } %>
+
+volumes:
+<% if (dbType === 'mongoose') { %>
+  mongo_data:
+<% } else { %>
+  pg_data:
+<% } %>
