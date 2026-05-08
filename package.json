@@ -1,7 +1,7 @@
 {
   "name": "create-backlist",
-  "version": "7.4.0",
-  "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI.",
+  "version": "9.0.0",
+  "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI with Live QA.",
   "type": "module",
   "bin": {
     "create-backlist": "bin/index.js",
@@ -13,26 +13,31 @@
     "AiModuls"
   ],
   "scripts": {
-    "start": "node bin/index.js",
-    "qa": "node bin/qa.js",
-    "qa:auto": "node bin/qa.js --auto",
-    "qa:live": "node bin/qa.js --live"
+    "start"       : "node bin/index.js",
+    "qa"          : "node bin/qa.js",
+    "qa:auto"     : "node bin/qa.js auto",
+    "qa:live"     : "node bin/qa.js auto --continuous",
+    "qa:manual"   : "node bin/qa.js manual",
+    "qa:history"  : "node bin/qa.js history",
+    "qa:security" : "node bin/qa.js auto --scope=security",
+    "qa:post-gen" : "node bin/qa.js --post-gen",
+    "qa:ci"       : "QA_CI=1 node bin/qa.js auto"
   },
   "author": "W.A.H.ISHAN",
   "license": "MIT",
   "dependencies": {
-    "@babel/parser": "^7.22.7",
-    "@babel/traverse": "^7.22.8",
-    "@clack/prompts": "^0.7.0",
-    "axios": "^1.13.1",
-    "chalk": "^5.3.0",
-    "ejs": "^3.1.9",
-    "execa": "^8.0.1",
-    "fs-extra": "^11.1.1",
-    "glob": "^10.3.3",
-    "inquirer": "^9.2.12",
-    "ora": "^7.0.1",
-    "together-ai": "^0.39.0",
-    "unzipper": "^0.12.3"
+    "@babel/parser"   : "^7.22.7",
+    "@babel/traverse" : "^7.22.8",
+    "@clack/prompts"  : "^0.7.0",
+    "axios"           : "^1.13.1",
+    "chalk"           : "^5.3.0",
+    "ejs"             : "^3.1.9",
+    "execa"           : "^8.0.1",
+    "fs-extra"        : "^11.1.1",
+    "glob"            : "^10.3.3",
+    "inquirer"        : "^9.2.12",
+    "ora"             : "^7.0.1",
+    "together-ai"     : "^0.39.0",
+    "unzipper"        : "^0.12.3"
   }
 }
