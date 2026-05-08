@@ -1,4 +1,5 @@
 // Smart crawler with HTTP fallback when browser unavailable
+import chalk                    from 'chalk';
 import { URL }                  from 'node:url';
 import { shortId }              from '../qa-engine.js';
 import { getBrowserLaunchOptions } from './installer.js';
@@ -19,9 +20,9 @@ export class HTTPCrawler {
     while (queue.length > 0 && routes.length < maxPages) {
       const { url, depth } = queue.shift();
       const norm = this.#norm(url);
-      if (!norm || this.#visited.has(norm)) continue;
-      if (!this.#sameOrigin(norm, baseUrl))  continue;
-      if (depth > 3) continue;
+      if (!norm || this.#visited.has(norm))      continue;
+      if (!this.#sameOrigin(norm, baseUrl))       continue;
+      if (depth > 3)                              continue;
 
       this.#visited.add(norm);
 
@@ -29,18 +30,15 @@ export class HTTPCrawler {
       routes.push(route);
       if (onRoute) onRoute(route);
 
-      // Extract links from HTML response
-      if (route.links) {
-        for (const link of route.links) {
-          const ln = this.#norm(link);
-          if (ln && !this.#visited.has(ln) && this.#sameOrigin(ln, baseUrl)) {
-            queue.push({ url: ln, depth: depth + 1 });
-          }
+      for (const link of (route.links || [])) {
+        const ln = this.#norm(link);
+        if (ln && !this.#visited.has(ln) && this.#sameOrigin(ln, baseUrl)) {
+          queue.push({ url: ln, depth: depth + 1 });
         }
       }
     }
 
-    // Also probe common API paths
+    // Probe common API paths
     const apiPaths = [
       '/api/health', '/api/status', '/api/v1/health',
       '/api/v1/users', '/api/v1/products', '/health',
@@ -48,15 +46,17 @@ export class HTTPCrawler {
     ];
 
     for (const p of apiPaths) {
-      const url  = new URL(p, baseUrl).toString();
-      const norm = this.#norm(url);
-      if (this.#visited.has(norm)) continue;
-      this.#visited.add(norm);
-      const route = await this.#probeURL(url, 0);
-      if (route.status > 0 && route.status < 500) {
-        routes.push(route);
-        if (onRoute) onRoute(route);
-      }
+      try {
+        const url  = new URL(p, baseUrl).toString();
+        const norm = this.#norm(url);
+        if (this.#visited.has(norm)) continue;
+        this.#visited.add(norm);
+        const route = await this.#probeURL(url, 0);
+        if (route.status > 0 && route.status < 500) {
+          routes.push(route);
+          if (onRoute) onRoute(route);
+        }
+      } catch {}
     }
 
     return routes;
@@ -75,7 +75,7 @@ export class HTTPCrawler {
       });
       clearTimeout(timer);
 
-      const ct      = res.headers.get('content-type') || '';
+      const ct       = res.headers.get('content-type') || '';
       const duration = Date.now() - t0;
       const headers  = {};
       res.headers.forEach((v, k) => { headers[k] = v; });
@@ -151,25 +151,24 @@ export class HTTPCrawler {
   }
 
   #detectType(url, ct, status) {
-    if (status >= 400) return 'error-page';
+    if (status >= 400)                                return 'error-page';
     if (ct.includes('json') || url.includes('/api/')) return 'api';
     if (url.endsWith('.xml') || url.endsWith('.txt')) return 'resource';
-    if (/\/(login|signin|auth)/i.test(url)) return 'auth';
-    if (/\/(admin)/i.test(url))             return 'admin';
-    if (/\/(dashboard)/i.test(url))         return 'dashboard';
+    if (/\/(login|signin|auth)/i.test(url))           return 'auth';
+    if (/\/(admin)/i.test(url))                       return 'admin';
+    if (/\/(dashboard)/i.test(url))                   return 'dashboard';
     return 'page';
   }
 }
 
 // ── Browser-powered crawler (Playwright) ──────────────────────────────────
 export class SmartCrawler {
-  #visited = new Set();
+  #visited    = new Set();
   #launchOpts = null;
 
-  constructor(_playwright) {}  // playwright passed but we resolve it ourselves
+  constructor(_playwright) {}
 
   async crawl(baseUrl, { maxPages = 60, maxDepth = 4, onRoute } = {}) {
-    // Resolve launch options including auto-install
     if (!this.#launchOpts) {
       this.#launchOpts = await getBrowserLaunchOptions();
     }
@@ -213,9 +212,9 @@ export class SmartCrawler {
       while (queue.length > 0 && routes.length < maxPages) {
         const { url, depth } = queue.shift();
         const norm = this.#norm(url);
-        if (!norm || this.#visited.has(norm))       continue;
-        if (!this.#sameOrigin(norm, baseUrl))        continue;
-        if (depth > maxDepth)                        continue;
+        if (!norm || this.#visited.has(norm))   continue;
+        if (!this.#sameOrigin(norm, baseUrl))    continue;
+        if (depth > maxDepth)                    continue;
         this.#visited.add(norm);
 
         const route = await this.#probePage(context, norm, depth, baseUrl);
@@ -240,9 +239,9 @@ export class SmartCrawler {
   }
 
   async #probePage(context, url, depth, baseUrl) {
-    const page             = await context.newPage();
-    const networkRequests  = [];
-    const links            = new Set();
+    const page            = await context.newPage();
+    const networkRequests = [];
+    const links           = new Set();
 
     page.on('request', req => {
       const u = req.url();
@@ -257,27 +256,44 @@ export class SmartCrawler {
       const ct       = response?.headers()['content-type'] || '';
 
       if (!ct.includes('text/html') && !ct.includes('application/xhtml')) {
-        return { id: shortId(), url, type: this.#detectType(url, ct, status), status, depth, links: [], forms: [] };
+        return {
+          id: shortId(), url,
+          type  : this.#detectType(url, ct, status),
+          status, depth, links: [], forms: [],
+        };
       }
 
-      const hrefs = await page.$$eval('a[href]', els => els.map(e => e.href).filter(Boolean)).catch(() => []);
+      const hrefs = await page.$$eval('a[href]', els => els.map(e => e.href).filter(Boolean))
+        .catch(() => []);
       hrefs.forEach(h => links.add(h));
 
       const forms = await page.$$eval('form', els => els.map(f => ({
-        action: f.action, method: f.method || 'GET',
+        action: f.action,
+        method: f.method || 'GET',
         fields: Array.from(f.elements).map(el => ({
-          name: el.name, type: el.type, required: el.required,
+          name   : el.name,
+          type   : el.type,
+          required: el.required,
         })).filter(f => f.name),
       }))).catch(() => []);
 
-      networkRequests.forEach(r => { if (this.#sameOrigin(r.url, baseUrl)) links.add(r.url); });
+      networkRequests.forEach(r => {
+        if (this.#sameOrigin(r.url, baseUrl)) links.add(r.url);
+      });
 
       return {
-        id: shortId(), url, type: this.#detectType(url, ct, status),
-        status, depth, links: [...links], forms, contentType: ct,
+        id: shortId(), url,
+        type       : this.#detectType(url, ct, status),
+        status, depth,
+        links      : [...links],
+        forms,
+        contentType: ct,
       };
     } catch (err) {
-      return { id: shortId(), url, type: 'error', status: 0, depth, links: [], forms: [], error: err.message };
+      return {
+        id: shortId(), url, type: 'error', status: 0,
+        depth, links: [], forms: [], error: err.message,
+      };
     } finally {
       await page.close().catch(() => {});
     }
@@ -294,12 +310,12 @@ export class SmartCrawler {
   }
 
   #detectType(url, ct, status) {
-    if (status >= 400) return 'error-page';
+    if (status >= 400)                                return 'error-page';
     if (ct.includes('json') || url.includes('/api/')) return 'api';
     if (url.endsWith('.xml') || url.endsWith('.txt')) return 'resource';
-    if (/\/(login|signin|auth)/i.test(url)) return 'auth';
-    if (/\/(admin)/i.test(url))             return 'admin';
-    if (/\/(dashboard)/i.test(url))         return 'dashboard';
+    if (/\/(login|signin|auth)/i.test(url))           return 'auth';
+    if (/\/(admin)/i.test(url))                       return 'admin';
+    if (/\/(dashboard)/i.test(url))                   return 'dashboard';
     return 'page';
   }
 }

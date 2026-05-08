@@ -272,7 +272,7 @@ async function printAnimatedBanner() {
     '  ║ / /_/ / / ___ |/ /___/ /| |   / /____/ / ___/ /            ║',
     '  ║/_____/ /_/  |_|\\____/_/ |_|  /_____/___//____/             ║',
     '  ║                                                              ║',
-    '  ║      ⚡ v9.0-ULTRA — Animated Enterprise CLI ⚡              ║',
+    '  ║      ⚡ v10.0-ULTRA — BACKLIST NEXTOG ENTERPRICE CLI ⚡              ║',
     '  ║   Real Testing · AI Powered · Zero Fake Data · Playwright   ║',
     '  ╚══════════════════════════════════════════════════════════════╝',
   ];
