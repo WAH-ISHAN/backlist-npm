@@ -1,10 +1,11 @@
 {
   "name": "create-backlist",
-  "version": "7.3.1",
+  "version": "7.4.0",
   "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI.",
   "type": "module",
   "bin": {
-    "create-backlist": "bin/index.js"
+    "create-backlist": "bin/index.js",
+    "backlist-qa": "bin/qa.js"
   },
   "files": [
     "bin",
@@ -12,7 +13,10 @@
     "AiModuls"
   ],
   "scripts": {
-    "start": "node bin/index.js"
+    "start": "node bin/index.js",
+    "qa": "node bin/qa.js",
+    "qa:auto": "node bin/qa.js --auto",
+    "qa:live": "node bin/qa.js --live"
   },
   "author": "W.A.H.ISHAN",
   "license": "MIT",

@@ -12,6 +12,8 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+ import { runManualQA, runAutomatedQA, viewQAHistory } from '../src/qa/qa-engine.js';
+//
 
 // ── Polyfill __dirname for ES Modules ────────────────────────────────────
 const __filename = fileURLToPath(import.meta.url);
@@ -292,13 +294,24 @@ async function main() {
 
   // ── Step 1: Mode Selection ─────────────────────────────────────────────
   const generationMode = await p.select({
-    message: 'Select your generation mode:',
-    options: [
+    message: 'Select your mode:',
+     options: [
       { value: 'free', label: '🚀 Standard Mode', hint: 'Free — AST + EJS + DOM Check' },
-      { value: 'pro', label: '🧠 Pro AI Mode', hint: 'Intelligent Schema & Auth via Gemma' },
+       { value: 'pro', label: '🧠 Pro AI Mode', hint: 'Intelligent Schema & Auth via Gemma' },
+       { value: 'qa-manual', label: '🧪 Manual QA Testing', hint: 'Interactive test case runner + bug reports' },
+      { value: 'qa-auto', label: '🤖 Automated QA Testing', hint: 'Run test suites against your project' },
+      { value: 'qa-live', label: '⚡ Live Automated QA', hint: 'Continuous QA monitoring mode' },
+       { value: 'qa-history', label: '📜 QA History', hint: 'View past QA run summaries' },
     ],
-  });
-  if (p.isCancel(generationMode)) { p.cancel('Cancelled.'); process.exit(0); }
+   });
+   if (p.isCancel(generationMode)) { p.cancel('Cancelled.'); process.exit(0); }
+
+  // ── QA Mode early exit ──────────────────────────────────────────────
+   if (generationMode === 'qa-manual') { await runManualQA(); return; }
+   if (generationMode === 'qa-auto') { await runAutomatedQA({ continuous: false }); return; }
+  if (generationMode === 'qa-live') { await runAutomatedQA({ continuous: true }); return; }
+  if (generationMode === 'qa-history') { await viewQAHistory(); p.outro(chalk.hex('#00F5FF').bold('Done.')); return; }
+
 
   // ── Step 2: Project Name ───────────────────────────────────────────────
   const projectName = await p.text({
