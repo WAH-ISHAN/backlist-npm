@@ -117,28 +117,69 @@ export class QAEngine extends EventEmitter {
     this.#aiClassifier  = new AIClassifier();
   }
 
-  async init() {
-    // Dynamically import Playwright — optional peer dependency
-    let playwright;
-    try {
-      playwright = await import('playwright');
-    } catch {
-      throw new Error(
-        'Playwright not installed. Run: npm install playwright && npx playwright install chromium'
-      );
-    }
+  // Replace the init() method in QAEngine class
 
-    this.#crawler     = new SmartCrawler(playwright);
-    this.#interactor  = new BrowserInteractor(playwright, this.#session);
-    this.#apiValidator = new RealAPIValidator(this.#session);
-    this.#security    = new SecurityScanner(this.#session);
-    this.#performance = new PerformanceProfiler(this.#session);
-    this.#a11y        = new AccessibilityChecker(playwright, this.#session);
-    this.#seo         = new SEOScanner(this.#session);
-
-    await this.#interactor.launch();
-    await this.#screenshotter.init();
+async init() {
+  // Dynamic import Playwright — optional
+  let playwright = null;
+  try {
+    playwright = await import('playwright');
+  } catch {
+    // Will use HTTP fallback throughout
   }
+
+  // Always import installer — handles all browser detection
+  const { getBrowserLaunchOptions, ensureBrowser } = await import('./browser/installer.js');
+
+  // Check browser availability once — share result
+  const launchOpts = await getBrowserLaunchOptions();
+
+  if (!launchOpts.available) {
+    console.log(chalk.yellow('\n  ⚠  Playwright browser not found.'));
+    console.log(chalk.gray('  The QA engine will run in HTTP-only mode.'));
+    console.log(chalk.gray('  Browser-based tests (JS errors, screenshots, a11y'));
+    console.log(chalk.gray('  via axe-core, real Web Vitals) will be skipped.\n'));
+    console.log(chalk.dim('  To enable full browser testing:'));
+    console.log(chalk.white('    npx playwright install chromium\n'));
+
+    // Offer to install now
+    const shouldInstall = await new Promise(resolve => {
+      const rl = (await import('node:readline')).createInterface({
+        input : process.stdin,
+        output: process.stdout,
+      });
+      rl.question(chalk.cyan('  Install Playwright browser now? (y/N): '), ans => {
+        rl.close();
+        resolve(ans.toLowerCase() === 'y');
+      });
+      // Auto-timeout after 10s
+      setTimeout(() => { rl.close(); resolve(false); }, 10_000);
+    });
+
+    if (shouldInstall) {
+      const { installPlaywrightBrowsers } = await import('./browser/installer.js');
+      const result = await installPlaywrightBrowsers();
+      if (!result.success) {
+        console.log(chalk.yellow('  Auto-install failed. Continuing in HTTP-only mode.\n'));
+      }
+    }
+  } else {
+    console.log(chalk.gray(`  ✓ Browser ready (${launchOpts.source}: ${launchOpts.executablePath?.split(/[/\\]/).pop()})`));
+  }
+
+  this.#crawler      = new SmartCrawler(playwright);
+  this.#interactor   = new BrowserInteractor(playwright, this.#session);
+  this.#apiValidator = new RealAPIValidator(this.#session);
+  this.#security     = new SecurityScanner(this.#session);
+  this.#performance  = new PerformanceProfiler(this.#session);
+  this.#a11y         = new AccessibilityChecker(playwright, this.#session);
+  this.#seo          = new SEOScanner(this.#session);
+  this.#screenshotter = new ScreenshotCapture(SCREENSHOT_DIR);
+  this.#aiClassifier  = new AIClassifier();
+
+  await this.#interactor.launch();
+  await this.#screenshotter.init();
+}
 
   async run() {
     this.#terminal.start();

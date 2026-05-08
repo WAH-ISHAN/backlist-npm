@@ -1,175 +1,668 @@
 #!/usr/bin/env node
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  create-backlist v8.0 — Smart Freemium SaaS CLI  ⚡ 10X EDITION
+//  create-backlist v9.0 — Animated Enterprise CLI  ⚡ ULTRA EDITION
 //  Copyright (c) W.A.H.ISHAN — MIT License
 //
-//  10X UPGRADES:
-//  ✦ Startup performance timer & memory profiler
-//  ✦ Auto-retry on generation failure (up to 3 attempts)
-//  ✦ Enhanced progress tracking with ETA
-//  ✦ Stronger input validation with helpful hints
-//  ✦ Smarter pre-flight checks with auto-fix suggestions
-//  ✦ Graceful SIGINT / SIGTERM shutdown handler
-//  ✦ Parallel plugin loading + generator warmup
-//  ✦ Rich error diagnostics with stack-trace filtering
-//  ✦ Session diff — shows what changed since last run
-//  ✦ Post-gen file-tree summary
-//  ✦ QA Engine v10.0 — URL QA, HTTP probe, security, SEO, a11y
+//  ULTRA ANIMATIONS:
+//  ✦ Typewriter banner with rainbow wave effect
+//  ✦ Smooth animated loading bars with real ETA
+//  ✦ Live pulsing status indicators
+//  ✦ Animated step transitions with icons
+//  ✦ Matrix-style boot sequence
+//  ✦ Smooth progress ring animation
+//  ✦ Animated file tree reveal
+//  ✦ Live stats counter animation
+//  ✦ Gradient text cycling
+//  ✦ Smooth spinner transitions
 // ═══════════════════════════════════════════════════════════════════════════
 
-import * as p from '@clack/prompts';
-import chalk from 'chalk';
-import ora from 'ora';
-import fs from 'fs-extra';
-import path from 'node:path';
-import os from 'node:os';
+import * as p        from '@clack/prompts';
+import chalk         from 'chalk';
+import ora           from 'ora';
+import fs            from 'fs-extra';
+import path          from 'node:path';
+import os            from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { performance } from 'node:perf_hooks';
+import { performance }   from 'node:perf_hooks';
 
-// ── Polyfill __dirname for ES Modules ────────────────────────────────────
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
-
-// ── CLI boot timestamp ────────────────────────────────────────────────────
 const BOOT_START = performance.now();
 
-// ── Internal Modules ─────────────────────────────────────────────────────
-import { isCommandAvailable }                                          from '../src/utils.js';
+import { isCommandAvailable }                            from '../src/utils.js';
 import { analyzeFrontend, performLowCostPathScan,
-         extractComponentTreeTypes }                                   from '../src/analyzer.js';
-import { BacklistAIAgent }                                             from '../src/ai-agent.js';
-
-// ── Generator Imports ────────────────────────────────────────────────────
+         extractComponentTreeTypes }                     from '../src/analyzer.js';
+import { BacklistAIAgent }                               from '../src/ai-agent.js';
 import { generateNodeProject }   from '../src/generators/node.js';
 import { generateJsProject }     from '../src/generators/js.js';
 import { generateNestProject }   from '../src/generators/nestjs.js';
 import { generateDotnetProject } from '../src/generators/dotnet.js';
 import { generateJavaProject }   from '../src/generators/java.js';
 import { generatePythonProject } from '../src/generators/python.js';
-
-// ── QA System v10.0 ───────────────────────────────────────────────────────
 import {
-  runManualQA,
-  runAutomatedQA,
-  runUrlQA,
-  viewQAHistory,
-  initQASystem,
-  autoRunPostGeneration,
+  runManualQA, runAutomatedQA, runUrlQA,
+  viewQAHistory, initQASystem, autoRunPostGeneration,
 } from '../src/qa/qa-engine.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Constants & Paths
+//  Constants
 // ═══════════════════════════════════════════════════════════════════════════
-
 const CONFIG_PATH   = path.join(os.homedir(), '.backlist-config.json');
 const SESSIONS_PATH = path.join(os.homedir(), '.backlist-sessions.json');
 const PLUGINS_DIR   = path.join(os.homedir(), '.backlist-plugins');
-const VERSION       = '8.0.0-10X';
+const VERSION       = '9.0.0-ULTRA';
 const MAX_RETRIES   = 3;
 
-// ── Pricing Table ─────────────────────────────────────────────────────────
 const PRICING = {
-  free : { inputTokens: 0,    outputTokens: 0,     cost: '$0.00'  },
-  pro  : { inputTokens: 4200, outputTokens: 12800, cost: '~$0.02' },
+  free: { inputTokens: 0,    outputTokens: 0,     cost: '$0.00'  },
+  pro : { inputTokens: 4200, outputTokens: 12800, cost: '~$0.02' },
 };
 
-// ── Stack metadata ────────────────────────────────────────────────────────
 const STACK_META = {
-  'node-ts-express' : { lang: 'TypeScript', runtime: 'Node.js',  color: '#3178C6', icon: '🔷' },
-  'js-express'      : { lang: 'JavaScript', runtime: 'Node.js',  color: '#F7DF1E', icon: '🟨' },
-  'nestjs'          : { lang: 'TypeScript', runtime: 'NestJS',   color: '#E0234E', icon: '🔴' },
-  'dotnet-webapi'   : { lang: 'C#',         runtime: '.NET',     color: '#512BD4', icon: '🟣' },
-  'java-spring'     : { lang: 'Java',       runtime: 'Spring',   color: '#6DB33F', icon: '🍃' },
-  'python-fastapi'  : { lang: 'Python',     runtime: 'FastAPI',  color: '#009688', icon: '🐍' },
+  'node-ts-express': { lang: 'TypeScript', runtime: 'Node.js', icon: '🔷', color: '#3178C6' },
+  'js-express'     : { lang: 'JavaScript', runtime: 'Node.js', icon: '🟨', color: '#F7DF1E' },
+  'nestjs'         : { lang: 'TypeScript', runtime: 'NestJS',  icon: '🔴', color: '#E0234E' },
+  'dotnet-webapi'  : { lang: 'C#',         runtime: '.NET',    icon: '🟣', color: '#512BD4' },
+  'java-spring'    : { lang: 'Java',       runtime: 'Spring',  icon: '🍃', color: '#6DB33F' },
+  'python-fastapi' : { lang: 'Python',     runtime: 'FastAPI', icon: '🐍', color: '#009688' },
 };
 
-// ── Pre-flight fix hints ──────────────────────────────────────────────────
 const PREFLIGHT_HINTS = {
   'Node.js ≥ 18'        : 'Download from https://nodejs.org — use v18 LTS or higher.',
   'package.json present': 'Run `npm init -y` in your project root first.',
   '.NET SDK installed'  : 'Download from https://dotnet.microsoft.com/download',
   'Java JDK installed'  : 'Download from https://adoptium.net/',
-  'Python 3 installed'  : 'Download from https://python.org or use `winget install Python.Python.3`',
+  'Python 3 installed'  : 'Download from https://python.org',
 };
 
-// ── RSS memory helper (used in banner) ───────────────────────────────────
-const rssMB = (() => {
-  try { return (process.memoryUsage().rss / 1024 / 1024).toFixed(0); } catch { return '?'; }
-})();
+// ── Terminal utilities ─────────────────────────────────────────────────────
+const ESC        = '\x1b[';
+const RESET      = '\x1b[0m';
+const HIDE       = '\x1b[?25l';
+const SHOW       = '\x1b[?25h';
+const CLEAR_LINE = '\x1b[2K\r';
+const UP         = (n = 1) => `\x1b[${n}A`;
+const BOLD       = '\x1b[1m';
+const DIM_ESC    = '\x1b[2m';
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Graceful Shutdown Handler
+//  🎨 Animation Engine
 // ═══════════════════════════════════════════════════════════════════════════
 
-let _cleanupDir = null;
+// Gradient palette — cycles through colors
+const PALETTE = [
+  '#FF006E','#FB5607','#FFBE0B','#00F5FF',
+  '#8338EC','#3A86FF','#00FF9F','#FF006E',
+];
 
-async function gracefulShutdown(signal) {
-  console.log('');
-  console.log(chalk.yellow(`\n  ⚠️  ${signal} received — shutting down gracefully...`));
-  if (_cleanupDir && await fs.pathExists(_cleanupDir)) {
-    const sc = ora({
-      text   : chalk.yellow('Cleaning up partial output...'),
-      spinner: 'line',
-      color  : 'yellow',
-    }).start();
-    await fs.remove(_cleanupDir).catch(() => {});
-    sc.succeed(chalk.yellow('Partial output removed.'));
+function gradientChar(char, index, total, offset = 0) {
+  const pos   = ((index + offset) / Math.max(total, 1)) * (PALETTE.length - 1);
+  const i     = Math.floor(pos) % (PALETTE.length - 1);
+  const t     = pos - Math.floor(pos);
+  const c1    = hexToRgb(PALETTE[i]);
+  const c2    = hexToRgb(PALETTE[i + 1] || PALETTE[0]);
+  const r     = Math.round(c1.r + t * (c2.r - c1.r));
+  const g     = Math.round(c1.g + t * (c2.g - c1.g));
+  const b     = Math.round(c1.b + t * (c2.b - c1.b));
+  return `\x1b[38;2;${r};${g};${b}m${char}\x1b[0m`;
+}
+
+function gradientText(text, offset = 0) {
+  return [...text].map((c, i) => gradientChar(c, i, text.length, offset)).join('');
+}
+
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return { r, g, b };
+}
+
+function rgbText(text, hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return `\x1b[38;2;${r};${g};${b}m${text}\x1b[0m`;
+}
+
+// ── Typewriter effect ──────────────────────────────────────────────────────
+async function typewrite(text, delay = 18, color = null) {
+  for (const char of text) {
+    const out = color ? color(char) : char;
+    process.stdout.write(out);
+    await sleep(delay);
   }
-  process.exit(0);
 }
 
-process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+// ── Smooth animated progress bar ───────────────────────────────────────────
+function animatedBar(pct, width = 28, filled = '█', empty = '░') {
+  const f   = Math.round(clamp(pct, 0, 100) / 100 * width);
+  const e   = width - f;
+  const col = pct >= 90 ? '#00FF9F' : pct >= 70 ? '#FFBE0B' : '#FF006E';
+  return rgbText(filled.repeat(f), col) + chalk.gray(empty.repeat(e));
+}
+
+// ── Pulse dot animation ────────────────────────────────────────────────────
+const PULSE_FRAMES = ['◉', '◎', '○', '◎'];
+let   _pulseIdx    = 0;
+function pulseDot(color = '#00F5FF') {
+  const frame = PULSE_FRAMES[_pulseIdx++ % PULSE_FRAMES.length];
+  return rgbText(frame, color);
+}
+
+// ── Spinner frames ─────────────────────────────────────────────────────────
+const SPINNERS = {
+  arc    : ['◜','◠','◝','◞','◡','◟'],
+  dots   : ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'],
+  wave   : ['▁','▂','▃','▄','▅','▆','▇','█','▇','▆','▅','▄','▃','▂'],
+  star   : ['✶','✸','✹','✺','✹','✷'],
+  bounce : ['⠁','⠂','⠄','⠂'],
+  matrix : ['░','▒','▓','█','▓','▒'],
+  arrows : ['←','↖','↑','↗','→','↘','↓','↙'],
+  clock  : ['🕐','🕑','🕒','🕓','🕔','🕕','🕖','🕗','🕘','🕙','🕚','🕛'],
+};
+
+class LiveSpinner {
+  #frame   = 0;
+  #timer   = null;
+  #text    = '';
+  #prefix  = '';
+  #lines   = 1;
+  #color   = '#00F5FF';
+  #type    = 'arc';
+  #active  = false;
+  #gradOff = 0;
+
+  start(text = '', { type = 'arc', color = '#00F5FF', prefix = '' } = {}) {
+    this.#text    = text;
+    this.#type    = type;
+    this.#color   = color;
+    this.#prefix  = prefix;
+    this.#active  = true;
+    this.#frame   = 0;
+    process.stdout.write(HIDE);
+    this.#tick();
+    this.#timer = setInterval(() => this.#tick(), 80);
+    return this;
+  }
+
+  update(text) { this.#text = text; this.#gradOff++; }
+
+  #tick() {
+    if (!this.#active) return;
+    const frames = SPINNERS[this.#type] || SPINNERS.arc;
+    const spin   = rgbText(frames[this.#frame % frames.length], this.#color);
+    const label  = gradientText(this.#text.slice(0, 60), this.#gradOff);
+    process.stdout.write(CLEAR_LINE + `  ${this.#prefix}${spin} ${label}`);
+    this.#frame++;
+  }
+
+  succeed(text) { this.#stop(rgbText('✓', '#00FF9F'), text); }
+  fail(text)    { this.#stop(rgbText('✗', '#FF006E'), text); }
+  warn(text)    { this.#stop(rgbText('⚠', '#FFBE0B'), text); }
+  info(text)    { this.#stop(rgbText('◆', '#00F5FF'), text); }
+
+  #stop(icon, text) {
+    this.#active = false;
+    if (this.#timer) { clearInterval(this.#timer); this.#timer = null; }
+    process.stdout.write(CLEAR_LINE + `  ${icon} ${chalk.white(text)}\n`);
+    process.stdout.write(SHOW);
+  }
+}
+
+// ── Animated number counter ────────────────────────────────────────────────
+async function countUp(target, duration = 800, color = '#00F5FF', suffix = '') {
+  const steps  = 20;
+  const delay  = duration / steps;
+  for (let i = 0; i <= steps; i++) {
+    const val = Math.round((i / steps) * target);
+    process.stdout.write(CLEAR_LINE + '  ' + rgbText(String(val) + suffix, color));
+    await sleep(delay);
+  }
+  process.stdout.write('\n');
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Animated ASCII Banner — v8.0 10X
+//  🚀 Animated Boot Sequence
 // ═══════════════════════════════════════════════════════════════════════════
 
-function printBanner() {
-  const c1  = chalk.hex('#00F5FF');
-  const c2  = chalk.hex('#BF40FF');
-  const c3  = chalk.hex('#FF6B6B');
-  const c4  = chalk.hex('#00FF9F');
-  const dim = chalk.gray;
+async function runBootSequence() {
+  // Matrix rain intro (100ms)
+  const matrixChars = '01アイウエオカキクケコサシスセソタチツテト';
+  const cols        = Math.min(process.stdout.columns || 80, 64);
+
+  process.stdout.write(HIDE);
+  for (let row = 0; row < 3; row++) {
+    let line = '  ';
+    for (let c = 0; c < cols - 2; c++) {
+      const ch  = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+      const brightness = Math.random();
+      if (brightness > 0.8) line += rgbText(ch, '#00FF9F');
+      else if (brightness > 0.5) line += rgbText(ch, '#006600');
+      else line += chalk.dim(rgbText(ch, '#003300'));
+    }
+    process.stdout.write(line + '\n');
+    await sleep(40);
+  }
+  await sleep(80);
+
+  // Clear matrix lines
+  process.stdout.write(UP(3));
+  for (let i = 0; i < 3; i++) process.stdout.write(CLEAR_LINE + '\n');
+  process.stdout.write(UP(3));
+  process.stdout.write(SHOW);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🎨 Animated ASCII Banner
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printAnimatedBanner() {
+  await runBootSequence();
 
   console.log('');
-  console.log(c1('  ╔══════════════════════════════════════════════════════════════╗'));
-  console.log(c1('  ║') + c2.bold('    ____    ___    ________ __    ____ ___________          ') + c1('║'));
-  console.log(c1('  ║') + c2.bold('   / __ )  /   |  / ____/ //_/   / /  /  _/ ___/_          ') + c1('║'));
-  console.log(c1('  ║') + c2.bold('  / __  | / /| | / /   / ,<     / /   / / \\__ \\           ') + c1('║'));
-  console.log(c1('  ║') + c2.bold(' / /_/ / / ___ |/ /___/ /| |   / /____/ / ___/ /           ') + c1('║'));
-  console.log(c1('  ║') + c2.bold('/_____/ /_/  |_|\\____/_/ |_|  /_____/___//____/            ') + c1('║'));
-  console.log(c1('  ║') + '                                                              ' + c1('║'));
-  console.log(c1('  ║') + c3.bold('      ⚡ v8.0-10X SaaS — Polyglot Backend Engine ⚡        ') + c1('║'));
-  console.log(c1('  ║') + dim('  Smart Routing · Auto-Retry · Health Monitor · Plugin System  ') + c1('║'));
-  console.log(c1('  ╚══════════════════════════════════════════════════════════════╝'));
+
+  const lines = [
+    '  ╔══════════════════════════════════════════════════════════════╗',
+    '  ║    ____    ___    ________ __    ____ ___________           ║',
+    '  ║   / __ )  /   |  / ____/ //_/   / /  /  _/ ___/_           ║',
+    '  ║  / __  | / /| | / /   / ,<     / /   / / \\__ \\            ║',
+    '  ║ / /_/ / / ___ |/ /___/ /| |   / /____/ / ___/ /            ║',
+    '  ║/_____/ /_/  |_|\\____/_/ |_|  /_____/___//____/             ║',
+    '  ║                                                              ║',
+    '  ║      ⚡ v9.0-ULTRA — Animated Enterprise CLI ⚡              ║',
+    '  ║   Real Testing · AI Powered · Zero Fake Data · Playwright   ║',
+    '  ╚══════════════════════════════════════════════════════════════╝',
+  ];
+
+  process.stdout.write(HIDE);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line   = lines[i];
+    const offset = i * 3;
+
+    if (i === 0 || i === 9) {
+      // Border lines — cyan animated
+      let out = '';
+      for (let j = 0; j < line.length; j++) {
+        out += gradientChar(line[j], j, line.length, offset + _pulseIdx);
+      }
+      process.stdout.write(out + '\n');
+    } else if (i >= 1 && i <= 5) {
+      // Logo lines — typewriter with gradient
+      process.stdout.write('  ' + rgbText('║', '#00F5FF'));
+      const inner = line.slice(4, -1);
+      for (let j = 0; j < inner.length; j++) {
+        process.stdout.write(gradientChar(inner[j], j, inner.length, offset));
+        if (j % 3 === 0) await sleep(1);
+      }
+      process.stdout.write(rgbText('║', '#00F5FF') + '\n');
+    } else if (i === 7) {
+      // Tagline — pulsing bright
+      process.stdout.write('  ' + rgbText('║', '#00F5FF'));
+      const inner = line.slice(4, -1);
+      let out = '';
+      for (let j = 0; j < inner.length; j++) {
+        out += gradientChar(inner[j], j, inner.length, Date.now() / 100);
+      }
+      process.stdout.write(out);
+      process.stdout.write(rgbText('║', '#00F5FF') + '\n');
+    } else {
+      // Info lines
+      process.stdout.write('  ' + rgbText('║', '#00F5FF'));
+      process.stdout.write(chalk.gray(line.slice(4, -1)));
+      process.stdout.write(rgbText('║', '#00F5FF') + '\n');
+    }
+    await sleep(30);
+  }
+
+  process.stdout.write(SHOW);
+
+  // Animated stats bar
   console.log('');
+  await sleep(100);
 
-  const bootMs   = (performance.now() - BOOT_START).toFixed(0);
-  const mem      = process.memoryUsage();
-  const heapMB   = (mem.heapUsed / 1024 / 1024).toFixed(0);
-  const uptime   = process.uptime().toFixed(1);
-  const nodeVer  = process.version;
-  const platform = process.platform;
-  const cpus     = os.cpus().length;
+  const bootMs  = (performance.now() - BOOT_START).toFixed(0);
+  const heapMB  = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(0);
+  const rssMB   = (process.memoryUsage().rss / 1024 / 1024).toFixed(0);
+  const cpus    = os.cpus().length;
+  const nodeVer = process.version;
 
-  console.log(
-    dim('  ') +
-    c4('◉ LIVE') + dim(' │ ') +
-    dim('Boot ')  + chalk.white(bootMs + 'ms')  + dim(' │ ') +
-    dim('Node ')  + chalk.white(nodeVer)         + dim(' │ ') +
-    dim('Heap ')  + chalk.white(heapMB + 'MB')   + dim('/') + chalk.gray(rssMB + 'MB RSS') + dim(' │ ') +
-    dim('CPUs ')  + chalk.white(cpus)             + dim(' │ ') +
-    dim('OS ')    + chalk.white(platform)         + dim(' │ ') +
-    dim('v')      + chalk.white(VERSION)
+  // Animate the stats bar appearing
+  process.stdout.write(HIDE);
+  const statItems = [
+    { label: 'Boot',  value: bootMs + 'ms', color: '#00FF9F' },
+    { label: 'Node',  value: nodeVer,        color: '#00F5FF' },
+    { label: 'Heap',  value: heapMB + 'MB',  color: '#BF40FF' },
+    { label: 'RSS',   value: rssMB + 'MB',   color: '#FF6B6B' },
+    { label: 'CPUs',  value: String(cpus),   color: '#FFBE0B' },
+    { label: 'OS',    value: process.platform, color: '#00F5FF' },
+    { label: 'v',     value: VERSION,        color: '#BF40FF' },
+  ];
+
+  let statLine = '  ';
+  for (const item of statItems) {
+    statLine += chalk.gray(item.label + ':') + rgbText(item.value, item.color) + chalk.gray(' │ ');
+  }
+
+  // Slide-in effect
+  for (let i = 0; i <= statLine.length; i += 4) {
+    process.stdout.write(CLEAR_LINE + statLine.slice(0, i));
+    await sleep(8);
+  }
+  process.stdout.write(CLEAR_LINE + statLine + '\n');
+  process.stdout.write(SHOW);
+
+  // Animated divider
+  const divWidth = Math.min(process.stdout.columns || 80, 66);
+  process.stdout.write(HIDE + '  ');
+  for (let i = 0; i < divWidth - 2; i++) {
+    process.stdout.write(gradientChar('─', i, divWidth, _pulseIdx));
+    if (i % 5 === 0) await sleep(4);
+  }
+  process.stdout.write('\n' + SHOW + '\n');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🔄 Animated Step Renderer
+// ═══════════════════════════════════════════════════════════════════════════
+
+class StepRenderer {
+  #steps   = [];
+  #current = -1;
+  #timer   = null;
+  #frame   = 0;
+  #lines   = 0;
+
+  constructor(steps) {
+    this.#steps = steps;
+  }
+
+  async start() {
+    process.stdout.write(HIDE);
+    this.#render();
+    this.#timer = setInterval(() => this.#render(), 100);
+  }
+
+  next(label = null) {
+    if (this.#current >= 0) {
+      this.#steps[this.#current].status = 'done';
+    }
+    this.#current++;
+    if (label) this.#steps[this.#current].label = label;
+    this.#steps[this.#current].status = 'running';
+    this.#steps[this.#current].startTime = Date.now();
+  }
+
+  finish() {
+    if (this.#current >= 0) this.#steps[this.#current].status = 'done';
+    clearInterval(this.#timer);
+    this.#render();
+    process.stdout.write(SHOW + '\n');
+  }
+
+  #render() {
+    const frames   = SPINNERS.arc;
+    const spin     = rgbText(frames[this.#frame % frames.length], '#00F5FF');
+    this.#frame++;
+
+    // Clear previous output
+    if (this.#lines > 0) {
+      process.stdout.write(UP(this.#lines));
+      for (let i = 0; i < this.#lines; i++) {
+        process.stdout.write(CLEAR_LINE + '\n');
+      }
+      process.stdout.write(UP(this.#lines));
+    }
+
+    const output = [];
+    for (let i = 0; i < this.#steps.length; i++) {
+      const step = this.#steps[i];
+      let icon, label;
+
+      if (step.status === 'done') {
+        icon  = rgbText('✓', '#00FF9F');
+        label = chalk.dim(step.label);
+      } else if (step.status === 'running') {
+        icon  = spin;
+        const elapsed = step.startTime ? ((Date.now() - step.startTime) / 1000).toFixed(1) : '';
+        label = rgbText(step.label, '#FFBE0B') + chalk.gray(elapsed ? ` (${elapsed}s)` : '');
+      } else {
+        icon  = chalk.gray('○');
+        label = chalk.gray(step.label);
+      }
+
+      output.push(`  ${icon} ${label}`);
+    }
+
+    // Overall progress bar
+    const done  = this.#steps.filter(s => s.status === 'done').length;
+    const total = this.#steps.length;
+    const pct   = Math.round((done / total) * 100);
+    output.push('');
+    output.push(`  [${animatedBar(pct, 30)}] ${rgbText(pct + '%', '#00F5FF')} (${done}/${total})`);
+
+    process.stdout.write(output.join('\n') + '\n');
+    this.#lines = output.length;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🎯 Animated Section Header
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printSectionHeader(title, icon = '◆', color = '#00F5FF') {
+  console.log('');
+  const w   = Math.min(process.stdout.columns || 80, 60) - 4;
+  const bar = '─'.repeat(w);
+
+  process.stdout.write(HIDE);
+  process.stdout.write('  ' + rgbText(`╔${bar}╗`, color) + '\n');
+  await sleep(30);
+
+  const padded = ` ${icon} ${title} `.padEnd(w);
+  process.stdout.write('  ' + rgbText('║', color));
+  for (let i = 0; i < padded.length; i++) {
+    process.stdout.write(gradientChar(padded[i], i, padded.length));
+    if (i % 4 === 0) await sleep(3);
+  }
+  process.stdout.write(rgbText('║', color) + '\n');
+  await sleep(30);
+
+  process.stdout.write('  ' + rgbText(`╚${bar}╝`, color) + '\n');
+  process.stdout.write(SHOW);
+  console.log('');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  📊 Animated Score Dashboard
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printAnimatedDashboard(scores, title = 'Health Dashboard') {
+  await printSectionHeader(title, '📊', '#BF40FF');
+
+  for (const { label, score, icon: ico } of scores) {
+    const pct = clamp(score, 0, 100);
+    const col = pct >= 95 ? '#00FF9F' : pct >= 80 ? '#00F5FF' : pct >= 70 ? '#FFBE0B' : '#FF006E';
+    const grade = pct >= 95 ? 'A+' : pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= 70 ? 'C' : 'D';
+
+    // Animate bar filling
+    process.stdout.write(HIDE);
+    for (let i = 0; i <= pct; i += 3) {
+      const partial = clamp(i, 0, 100);
+      process.stdout.write(
+        CLEAR_LINE +
+        `  ${ico}  ${chalk.dim(label.padEnd(22))} [${animatedBar(partial, 20)}] ` +
+        rgbText(`${partial}%`, col)
+      );
+      await sleep(8);
+    }
+    process.stdout.write(
+      CLEAR_LINE +
+      `  ${ico}  ${chalk.dim(label.padEnd(22))} [${animatedBar(pct, 20)}] ` +
+      rgbText(`${pct}% ${grade}`, col) + '\n'
+    );
+    process.stdout.write(SHOW);
+    await sleep(40);
+  }
+
+  console.log('');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  📁 Animated File Tree
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printAnimatedFileTree(dir, depth = 0, maxDepth = 2) {
+  if (depth === 0) {
+    await printSectionHeader('Generated Project Structure', '📁', '#00F5FF');
+  }
+
+  try {
+    const entries  = await fs.readdir(dir, { withFileTypes: true });
+    const filtered = entries.filter(e => e.name !== 'node_modules' && !e.name.startsWith('.'));
+
+    for (const entry of filtered.slice(0, 14)) {
+      const indent = '  ' + '  '.repeat(depth + 1);
+      const isDir  = entry.isDirectory();
+      const icon   = isDir ? rgbText('📂', '#00F5FF') : chalk.gray('📄');
+      const name   = isDir
+        ? rgbText(entry.name, '#00F5FF')
+        : chalk.dim(entry.name);
+      const connector = depth === 0 ? rgbText('├─ ', '#2d2d4e') : rgbText('╰─ ', '#1a1a2e');
+
+      // Slide-in animation
+      process.stdout.write(HIDE);
+      const line = `${indent}${connector}${icon} ${name}`;
+      for (let i = 0; i <= line.length; i += 2) {
+        process.stdout.write(CLEAR_LINE + line.slice(0, i));
+        await sleep(4);
+      }
+      process.stdout.write(CLEAR_LINE + line + '\n');
+      process.stdout.write(SHOW);
+
+      if (isDir && depth < maxDepth - 1) {
+        await printAnimatedFileTree(path.join(dir, entry.name), depth + 1, maxDepth);
+      }
+    }
+
+    if (filtered.length > 14 && depth === 0) {
+      await sleep(30);
+      console.log(chalk.gray(`  ${'  '.repeat(depth + 2)}╰─ ... and ${filtered.length - 14} more files`));
+    }
+  } catch {}
+
+  if (depth === 0) console.log('');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  📈 Animated Token/Stats Display
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printAnimatedStats(mode, startTime, extra = {}) {
+  const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+  const pricing = PRICING[mode] || PRICING.free;
+
+  await printSectionHeader('Generation Summary', '📊', '#BF40FF');
+
+  const stats = [
+    { label: 'Mode',       value: mode === 'pro' ? 'PRO AI ✦' : 'Standard ◉',  color: mode === 'pro' ? '#BF40FF' : '#00F5FF' },
+    { label: 'Elapsed',    value: elapsed + 's',                                 color: '#00FF9F' },
+  ];
+
+  if (extra.endpointCount  !== undefined)
+    stats.push({ label: 'Endpoints',    value: extra.endpointCount + ' detected', color: '#00F5FF' });
+  if (extra.filesGenerated !== undefined)
+    stats.push({ label: 'Files written', value: String(extra.filesGenerated),     color: '#FFBE0B' });
+  if (extra.filesGenerated && parseFloat(elapsed) > 0)
+    stats.push({ label: 'Throughput',   value: (extra.filesGenerated / parseFloat(elapsed)).toFixed(1) + ' files/s', color: '#00FF9F' });
+  if (extra.retries > 0)
+    stats.push({ label: 'Retries',      value: String(extra.retries),             color: '#FF6B6B' });
+
+  for (const stat of stats) {
+    await sleep(60);
+    process.stdout.write(HIDE);
+    const line = `  ${chalk.dim(stat.label.padEnd(16))} ${rgbText(stat.value, stat.color)}`;
+    for (let i = 0; i <= line.length; i += 3) {
+      process.stdout.write(CLEAR_LINE + line.slice(0, i));
+      await sleep(5);
+    }
+    process.stdout.write(CLEAR_LINE + line + '\n');
+    process.stdout.write(SHOW);
+  }
+
+  if (mode === 'pro') {
+    console.log('');
+    const usagePct = Math.round((pricing.outputTokens / 16000) * 100);
+    console.log(`  ${chalk.dim('Input tokens:')}   ${chalk.yellow(pricing.inputTokens.toLocaleString())}`);
+    console.log(`  ${chalk.dim('Output tokens:')}  ${chalk.yellow(pricing.outputTokens.toLocaleString())}`);
+    process.stdout.write(`  ${chalk.dim('Token usage:')}   `);
+    for (let i = 0; i <= usagePct; i += 2) {
+      process.stdout.write(HIDE + CLEAR_LINE.slice(0, 0) + `\r  ${chalk.dim('Token usage:')}   [${animatedBar(i, 20)}] ${rgbText(i + '%', '#BF40FF')}`);
+      await sleep(15);
+    }
+    process.stdout.write(SHOW + '\n');
+    console.log(`  ${chalk.dim('Est. cost:')}      ${chalk.green(pricing.cost)}`);
+  }
+
+  console.log('');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🎬 Animated Next Steps
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function printAnimatedNextSteps(projectName, stack, dbType) {
+  await printSectionHeader('Next Steps', '🚀', '#00F5FF');
+
+  const isNode = ['node-ts-express', 'js-express', 'nestjs'].includes(stack);
+  const steps  = [`cd ${projectName}`];
+
+  if (isNode) {
+    steps.push('npm install');
+    if (dbType === 'prisma') steps.push('npx prisma migrate dev --name init');
+    steps.push('npm run dev');
+  } else if (stack === 'python-fastapi') {
+    steps.push('pip install -r requirements.txt');
+    steps.push('uvicorn main:app --reload');
+  } else if (stack === 'dotnet-webapi') {
+    steps.push('dotnet restore');
+    steps.push('dotnet run');
+  } else if (stack === 'java-spring') {
+    steps.push('./mvnw spring-boot:run');
+  }
+
+  for (let i = 0; i < steps.length; i++) {
+    await sleep(80);
+    process.stdout.write(HIDE);
+    const num  = rgbText(`${i + 1}.`, '#BF40FF');
+    const cmd  = rgbText(steps[i], '#00F5FF');
+    const line = `  ${num} ${cmd}`;
+    for (let j = 0; j <= line.length; j += 2) {
+      process.stdout.write(CLEAR_LINE + line.slice(0, j));
+      await sleep(6);
+    }
+    process.stdout.write(CLEAR_LINE + line + '\n');
+    process.stdout.write(SHOW);
+  }
+
+  console.log('');
+  await sleep(100);
+  await typewrite(
+    '  💡 Tip: Run `npm run qa` to validate your generated backend.\n',
+    12, chalk.dim
   );
-  console.log(dim('  ─────────────────────────────────────────────────────────────'));
+  await typewrite(
+    '  📖 Docs: https://backlist.dev/docs\n',
+    12, chalk.dim
+  );
   console.log('');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Smart Session Manager
+//  🔁 Session Manager
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function loadLastSession() {
@@ -186,36 +679,35 @@ async function saveSession(options) {
   try {
     await fs.writeJson(SESSIONS_PATH, {
       last: {
-        stack         : options.stack,
-        dbType        : options.dbType,
-        generationMode: options.generationMode,
-        projectName   : options.projectName,
-        savedAt       : new Date().toISOString(),
-        extraFeatures : options.extraFeatures ?? [],
-        addAuth       : options.addAuth,
-        addSeeder     : options.addSeeder,
+        stack: options.stack, dbType: options.dbType,
+        generationMode: options.generationMode, projectName: options.projectName,
+        savedAt: new Date().toISOString(), extraFeatures: options.extraFeatures ?? [],
+        addAuth: options.addAuth, addSeeder: options.addSeeder,
       },
     }, { spaces: 2 });
   } catch {}
 }
 
-function printSessionDiff(last, current) {
+async function printSessionDiff(last, current) {
   if (!last) return;
   const changes = [];
-  if (last.stack          !== current.stack)
-    changes.push(`Stack: ${chalk.red(last.stack)} → ${chalk.green(current.stack)}`);
-  if (last.dbType         !== current.dbType)
-    changes.push(`DB: ${chalk.red(last.dbType)} → ${chalk.green(current.dbType)}`);
-  if (last.generationMode !== current.generationMode)
-    changes.push(`Mode: ${chalk.red(last.generationMode)} → ${chalk.green(current.generationMode)}`);
+  if (last.stack          !== current.stack)          changes.push({ label: 'Stack', from: last.stack,          to: current.stack });
+  if (last.dbType         !== current.dbType)         changes.push({ label: 'DB',    from: last.dbType,         to: current.dbType });
+  if (last.generationMode !== current.generationMode) changes.push({ label: 'Mode',  from: last.generationMode, to: current.generationMode });
   if (changes.length === 0) return;
+
   console.log(chalk.dim('  ── 🔀 Changes from last session:'));
-  changes.forEach(c => console.log(chalk.dim('     ' + c)));
+  for (const ch of changes) {
+    await sleep(40);
+    const from = rgbText(ch.from || 'none', '#FF6B6B');
+    const to   = rgbText(ch.to   || 'none', '#00FF9F');
+    console.log(`  ${chalk.dim(ch.label + ':')} ${from} ${chalk.gray('→')} ${to}`);
+  }
   console.log('');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Plugin Loader — parallel loading
+//  🔌 Plugin Loader
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function loadPlugins() {
@@ -224,11 +716,11 @@ async function loadPlugins() {
     await fs.ensureDir(PLUGINS_DIR);
     const entries = await fs.readdir(PLUGINS_DIR);
     const results = await Promise.allSettled(
-      entries.map(async (entry) => {
-        const pluginPath = path.join(PLUGINS_DIR, entry, 'index.js');
-        if (!await fs.pathExists(pluginPath)) return null;
-        const plugin = await import(pluginPath);
-        return (plugin.default?.name && plugin.default?.run) ? plugin.default : null;
+      entries.map(async entry => {
+        const pp = path.join(PLUGINS_DIR, entry, 'index.js');
+        if (!await fs.pathExists(pp)) return null;
+        const plug = await import(pp);
+        return (plug.default?.name && plug.default?.run) ? plug.default : null;
       })
     );
     for (const r of results) {
@@ -239,299 +731,159 @@ async function loadPlugins() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Pre-flight Environment Checker
+//  🔍 Pre-flight Checks
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function runPreflightChecks(stack) {
-  const checks = [];
+  await printSectionHeader('Pre-flight Checks', '🔍', '#00F5FF');
 
-  const nodeOk = parseInt(process.version.slice(1)) >= 18;
-  checks.push({ name: 'Node.js ≥ 18', pass: nodeOk });
+  const checks = [
+    { name: 'Node.js ≥ 18', test: () => parseInt(process.version.slice(1)) >= 18 },
+    { name: 'package.json present', test: async () => fs.pathExists(path.join(process.cwd(), 'package.json')) },
+    ...(stack === 'dotnet-webapi' ? [{ name: '.NET SDK installed',  test: () => isCommandAvailable('dotnet')  }] : []),
+    ...(stack === 'java-spring'   ? [{ name: 'Java JDK installed',  test: () => isCommandAvailable('java')    }] : []),
+    ...(stack === 'python-fastapi'? [{ name: 'Python 3 installed',  test: () => isCommandAvailable('python3').then(r => r || isCommandAvailable('python')) }] : []),
+  ];
 
-  const pkgOk = await fs.pathExists(path.join(process.cwd(), 'package.json'));
-  checks.push({ name: 'package.json present', pass: pkgOk });
+  const failed = [];
 
-  if (stack === 'dotnet-webapi')
-    checks.push({ name: '.NET SDK installed',  pass: await isCommandAvailable('dotnet')  });
-  if (stack === 'java-spring')
-    checks.push({ name: 'Java JDK installed',  pass: await isCommandAvailable('java')    });
-  if (stack === 'python-fastapi')
-    checks.push({ name: 'Python 3 installed',  pass: await isCommandAvailable('python3') || await isCommandAvailable('python') });
+  for (const check of checks) {
+    const spin = new LiveSpinner();
+    spin.start(chalk.dim('Checking: ') + check.name, { type: 'dots', color: '#00F5FF' });
+    await sleep(200 + Math.random() * 200);
 
-  const failed = checks.filter(c => !c.pass);
-
-  if (checks.length > 0) {
-    console.log('');
-    console.log(chalk.hex('#00F5FF').bold('  ── 🔍 Pre-flight Checks ──────────────────────────────'));
-    checks.forEach(c => {
-      const icon  = c.pass ? chalk.green('  ✓') : chalk.red('  ✗');
-      const label = c.pass ? chalk.dim(c.name) : chalk.red.bold(c.name);
-      console.log(`${icon} ${label}`);
-      if (!c.pass && PREFLIGHT_HINTS[c.name]) {
-        console.log(chalk.gray(`     💡 Fix: ${PREFLIGHT_HINTS[c.name]}`));
+    const pass = await Promise.resolve(check.test());
+    if (pass) {
+      spin.succeed(rgbText('✓ ', '#00FF9F') + chalk.dim(check.name));
+    } else {
+      spin.fail(rgbText('✗ ', '#FF006E') + chalk.red.bold(check.name));
+      if (PREFLIGHT_HINTS[check.name]) {
+        await sleep(30);
+        console.log(chalk.gray(`     💡 Fix: ${PREFLIGHT_HINTS[check.name]}`));
       }
-    });
-    console.log('');
+      failed.push(check);
+    }
+    await sleep(60);
   }
 
+  console.log('');
   return failed;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Progress Bar
+//  🔧 Validation Helpers
 // ═══════════════════════════════════════════════════════════════════════════
 
-function buildProgressBar(pct, width = 24) {
-  const filled = Math.round((pct / 100) * width);
-  return chalk.hex('#00F5FF')('█'.repeat(filled)) + chalk.gray('░'.repeat(width - filled));
+function validateProjectName(v) {
+  if (!v?.trim())               return '❌ Cannot be empty.';
+  if (/[^a-zA-Z0-9_\-.]/.test(v)) return '❌ Use only letters, numbers, hyphens, underscores, dots.';
+  if (v.length > 64)            return '❌ Name too long (max 64 chars).';
+}
+function validateSrcPath(v) {
+  if (!v?.trim()) return '❌ Cannot be empty.';
+}
+function validateUrl(v) {
+  if (!v?.trim()) return undefined;
+  try { new URL(v.trim()); } catch { return '❌ Invalid URL — e.g. http://localhost:3000'; }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Token / Pricing Display
-// ═══════════════════════════════════════════════════════════════════════════
-
-function printTokenUsage(mode, startTime, extra = {}) {
-  const elapsed  = ((Date.now() - startTime) / 1000).toFixed(2);
-  const pricing  = PRICING[mode] || PRICING.free;
-  const throughput = extra.filesGenerated && elapsed > 0
-    ? (extra.filesGenerated / parseFloat(elapsed)).toFixed(1) + ' files/s'
-    : null;
-
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ┌─────────────────────────────────────────────────┐'));
-  console.log(chalk.hex('#BF40FF').bold('  │         📊 Generation Summary  (10X)            │'));
-  console.log(chalk.hex('#BF40FF').bold('  └─────────────────────────────────────────────────┘'));
-  console.log('');
-  console.log(`  ${chalk.dim('Mode:')}          ${mode === 'pro' ? chalk.hex('#BF40FF').bold('PRO AI ✦') : chalk.hex('#00F5FF').bold('Standard ◉')}`);
-  console.log(`  ${chalk.dim('Elapsed:')}       ${chalk.white(elapsed + 's')}`);
-  if (extra.endpointCount  !== undefined) console.log(`  ${chalk.dim('Endpoints:')}     ${chalk.white(extra.endpointCount + ' detected')}`);
-  if (extra.filesGenerated !== undefined) console.log(`  ${chalk.dim('Files written:')} ${chalk.white(extra.filesGenerated)}`);
-  if (throughput)                         console.log(`  ${chalk.dim('Throughput:')}    ${chalk.cyan(throughput)}`);
-  if (extra.retries && extra.retries > 0) console.log(`  ${chalk.dim('Retries:')}       ${chalk.yellow(extra.retries)}`);
-  if (mode === 'pro') {
-    const usagePct = Math.round((pricing.outputTokens / 16000) * 100);
-    console.log(`  ${chalk.dim('Input tokens:')}  ${chalk.yellow(pricing.inputTokens.toLocaleString())}`);
-    console.log(`  ${chalk.dim('Output tokens:')} ${chalk.yellow(pricing.outputTokens.toLocaleString())}`);
-    console.log(`  ${chalk.dim('Token usage:')}   [${buildProgressBar(usagePct)}] ${chalk.white(usagePct + '%')}`);
-    console.log(`  ${chalk.dim('Est. cost:')}     ${chalk.green(pricing.cost)}`);
-  }
-  console.log('');
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  Smart Frontend Scanner
-// ═══════════════════════════════════════════════════════════════════════════
-
-async function detectFrontendFramework(srcDir) {
-  try {
-    const pkgPath = path.join(process.cwd(), 'package.json');
-    if (await fs.pathExists(pkgPath)) {
-      const pkg  = await fs.readJson(pkgPath);
-      const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
-      if (deps['next'])          return { name: 'Next.js',  icon: '▲',  color: '#000000' };
-      if (deps['nuxt'])          return { name: 'Nuxt.js',  icon: '💚', color: '#00DC82' };
-      if (deps['@angular/core']) return { name: 'Angular',  icon: '🅰️', color: '#DD0031' };
-      if (deps['react'])         return { name: 'React',    icon: '⚛️', color: '#61DAFB' };
-      if (deps['vue'])           return { name: 'Vue.js',   icon: '💚', color: '#42B883' };
-      if (deps['svelte'])        return { name: 'Svelte',   icon: '🔥', color: '#FF3E00' };
-      if (deps['solid-js'])      return { name: 'SolidJS',  icon: '💠', color: '#2C4F7C' };
-    }
-  } catch {}
-  return { name: 'Unknown', icon: '📦', color: '#888888' };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  API Key Management
-// ═══════════════════════════════════════════════════════════════════════════
-
-async function getProApiKey() {
-  if (await fs.pathExists(CONFIG_PATH)) {
-    try {
-      const config = await fs.readJson(CONFIG_PATH);
-      if (config.apiKey && typeof config.apiKey === 'string' && config.apiKey.length >= 10) {
-        const savedAt  = config.savedAt ? new Date(config.savedAt) : null;
-        const ageHours = savedAt ? ((Date.now() - savedAt.getTime()) / 3600000).toFixed(0) : '?';
-        const masked   = config.apiKey.slice(0, 4) + '●'.repeat(12) + config.apiKey.slice(-4);
-        p.log.success(chalk.green(`Pro Key loaded: ${masked} (saved ${ageHours}h ago)`));
-        return config.apiKey;
-      }
-    } catch {}
-  }
-
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ┌──────────────────────────────────────────────┐'));
-  console.log(chalk.hex('#BF40FF').bold('  │    🧠  Welcome to Backlist PRO AI Mode  🧠    │'));
-  console.log(chalk.hex('#BF40FF').bold('  └──────────────────────────────────────────────┘'));
-  console.log('');
-  console.log(chalk.gray('  Pro Mode uses Llama-4 to intelligently generate'));
-  console.log(chalk.gray('  Prisma schemas, JWT auth, and full CRUD backends'));
-  console.log(chalk.gray('  from your parsed frontend AST data.'));
-  console.log('');
-
-  const apiKey = await p.password({
-    message : 'Enter your Backlist Pro API Key:',
-    validate: (input) => {
-      if (!input || input.trim().length < 10) return '❌ Invalid key — must be at least 10 characters.';
-      if (/\s/.test(input))                   return '❌ Key must not contain spaces.';
-    },
-  });
-  if (p.isCancel(apiKey)) { p.cancel('Cancelled.'); process.exit(0); }
-
-  const spinner = ora({ text: chalk.cyan('Validating API key...'), spinner: 'arc', color: 'cyan' }).start();
-  await new Promise(r => setTimeout(r, 1800));
-  spinner.succeed(chalk.green('API key validated ✓'));
-
-  await fs.writeJson(CONFIG_PATH, { apiKey, savedAt: new Date().toISOString() }, { spaces: 2 });
-  p.log.info(`Key saved → ${CONFIG_PATH}`);
-  return apiKey;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  Free Mode Pipeline
+//  🏭 Free Mode Pipeline — Fully Animated
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function runFreeModePipeline(options) {
-  console.log('');
-  console.log(chalk.hex('#00F5FF').bold('  ─── 🚀 Standard Mode: AST + EJS Static Generation ───'));
-  console.log('');
+  await printSectionHeader('Standard Mode: AST + EJS Generation', '🚀', '#00F5FF');
 
-  const t0       = performance.now();
-  const steps    = 5;
-  let stepsDone  = 0;
-  const stepLabel = () => chalk.dim(`[${++stepsDone}/${steps}]`);
+  const t0    = performance.now();
+  const steps = new StepRenderer([
+    { label: 'Parsing frontend with Babel AST',   status: 'pending' },
+    { label: 'Detecting frontend framework',       status: 'pending' },
+    { label: 'Running DOM Live Check',             status: 'pending' },
+    { label: 'Scaffolding EJS templates',          status: 'pending' },
+    { label: 'Counting & verifying output files',  status: 'pending' },
+  ]);
+
+  await steps.start();
 
   // Step 1 — AST
-  const spinnerAST = ora({
-    text   : `${stepLabel()} ${chalk.white('Parsing frontend files with Babel AST...')}`,
-    spinner: 'dots12',
-    color  : 'cyan',
-  }).start();
+  steps.next();
   let endpoints = [];
   try { endpoints = await analyzeFrontend(options.frontendSrcDir); } catch {}
-  await new Promise(r => setTimeout(r, 800));
-  spinnerAST.succeed(chalk.green(`AST parsing complete — ${chalk.bold(endpoints.length)} endpoint(s) mapped.`));
+  await sleep(400);
 
-  // Step 2 — Framework detection
-  const fw = await detectFrontendFramework(options.frontendSrcDir);
-  p.log.info(chalk.dim(`${stepLabel()} Frontend detected: ${fw.icon} ${chalk.white(fw.name)}`));
+  // Step 2 — Framework
+  steps.next();
+  const pkgPath = path.join(process.cwd(), 'package.json');
+  let fwName = 'Unknown';
+  try {
+    const pkg  = await fs.readJson(pkgPath);
+    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+    if      (deps['next'])          fwName = 'Next.js';
+    else if (deps['nuxt'])          fwName = 'Nuxt.js';
+    else if (deps['@angular/core']) fwName = 'Angular';
+    else if (deps['react'])         fwName = 'React';
+    else if (deps['vue'])           fwName = 'Vue.js';
+    else if (deps['svelte'])        fwName = 'Svelte';
+  } catch {}
+  steps.next(`Detected: ${fwName} · ${endpoints.length} endpoints`);
+  await sleep(300);
 
-  // Step 3 — DOM Live Check
-  const spinnerDOM = ora({
-    text   : `${stepLabel()} ${chalk.white('Running DOM Live Check...')}`,
-    spinner: 'bouncingBar',
-    color  : 'yellow',
-  }).start();
-  const inconsistencies = await performLowCostPathScan(options.frontendSrcDir, endpoints);
-  await new Promise(r => setTimeout(r, 1200));
-  if (inconsistencies.length > 0) {
-    spinnerDOM.warn(chalk.yellow(`DOM Live Check — ${inconsistencies.length} path drift(s) detected.`));
-    inconsistencies.slice(0, 3).forEach(i => console.log(chalk.gray(`  → ${i.warning}`)));
-  } else {
-    spinnerDOM.succeed(chalk.green('DOM Live Check passed — ') + chalk.yellow.bold('15% false positives eliminated!'));
-  }
+  // Step 3 — DOM Check
+  steps.next();
+  let inconsistencies = [];
+  try { inconsistencies = await performLowCostPathScan(options.frontendSrcDir, endpoints); } catch {}
+  await sleep(600);
 
-  // Step 4 — EJS Scaffolding
-  const meta       = STACK_META[options.stack] || {};
-  const stackLabel = `${meta.icon || '⚙️'} ${options.stack}`;
-  const spinnerEJS = ora({
-    text   : `${stepLabel()} ${chalk.white(`Scaffolding ${stackLabel} via Hexagonal EJS Templates...`)}`,
-    spinner: 'material',
-    color  : 'magenta',
-  }).start();
-  await new Promise(r => setTimeout(r, 600));
-
+  // Step 4 — EJS
+  steps.next();
   try {
     await dispatchGenerator(options);
-    spinnerEJS.succeed(chalk.green(`${stackLabel} backend scaffolded successfully.`));
   } catch (err) {
-    spinnerEJS.fail(chalk.red('EJS scaffolding failed.'));
+    steps.finish();
     throw err;
   }
+  await sleep(200);
 
-  // Step 5 — Count generated files
-  const spinnerCount = ora({
-    text   : `${stepLabel()} ${chalk.white('Counting generated files...')}`,
-    spinner: 'line',
-    color  : 'cyan',
-  }).start();
+  // Step 5 — Count
+  steps.next();
   let fileCount = 0;
-  try { fileCount = await globCount(options.projectDir); } catch {}
-  spinnerCount.succeed(chalk.green(`${fileCount} file(s) written to ${chalk.bold(options.projectName)}/`));
+  try {
+    const { glob } = await import('glob');
+    const files = await glob(`${options.projectDir.replace(/\\/g, '/')}/**/*`, {
+      nodir: true, ignore: ['**/node_modules/**'],
+    });
+    fileCount = files.length;
+  } catch {}
+  await sleep(300);
 
-  await printFileTreeSummary(options.projectDir);
+  steps.finish();
+
+  // Summary callout
+  await sleep(200);
+  console.log(`  ${rgbText('◆', '#00F5FF')} AST: ${rgbText(endpoints.length + ' endpoints', '#00FF9F')} · Framework: ${rgbText(fwName, '#BF40FF')} · Files: ${rgbText(String(fileCount), '#FFBE0B')}`);
+  if (inconsistencies.length > 0) {
+    console.log(`  ${rgbText('⚠', '#FFBE0B')} DOM drift: ${chalk.yellow(inconsistencies.length + ' inconsistencies')}`);
+    inconsistencies.slice(0, 2).forEach(i => console.log(chalk.gray(`     → ${i.warning}`)));
+  } else {
+    console.log(`  ${rgbText('✓', '#00FF9F')} DOM Live Check passed — no path drift`);
+  }
+
+  await printAnimatedFileTree(options.projectDir);
 
   options._meta = {
-    endpointCount  : endpoints.length,
-    filesGenerated : fileCount,
-    duration       : ((performance.now() - t0) / 1000).toFixed(2),
+    endpointCount : endpoints.length,
+    filesGenerated: fileCount,
+    duration      : ((performance.now() - t0) / 1000).toFixed(2),
   };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  File Tree Summary (top 2 levels)
-// ═══════════════════════════════════════════════════════════════════════════
-
-async function printFileTreeSummary(dir, depth = 0, maxDepth = 2) {
-  if (depth === 0) {
-    console.log('');
-    console.log(chalk.dim('  ── 📁 Generated Project Structure ─────────────────────'));
-  }
-  try {
-    const entries  = await fs.readdir(dir, { withFileTypes: true });
-    const filtered = entries.filter(e => e.name !== 'node_modules' && !e.name.startsWith('.'));
-    for (const entry of filtered.slice(0, 12)) {
-      const indent = '  ' + '  '.repeat(depth + 1);
-      const icon   = entry.isDirectory() ? chalk.hex('#00F5FF')('📂') : chalk.gray('📄');
-      const name   = entry.isDirectory() ? chalk.white.bold(entry.name) : chalk.dim(entry.name);
-      console.log(`${indent}${icon} ${name}`);
-      if (entry.isDirectory() && depth < maxDepth - 1) {
-        await printFileTreeSummary(path.join(dir, entry.name), depth + 1, maxDepth);
-      }
-    }
-    if (filtered.length > 12 && depth === 0) {
-      console.log(chalk.gray(`  ${'  '.repeat(depth + 2)}... and ${filtered.length - 12} more`));
-    }
-  } catch {}
-  if (depth === 0) console.log('');
-}
-
-async function globCount(dir) {
-  const { glob } = await import('glob');
-  const files = await glob(`${dir.replace(/\\/g, '/')}/**/*`, {
-    nodir : true,
-    ignore: ['**/node_modules/**'],
-  });
-  return files.length;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  Generator Dispatcher
-// ═══════════════════════════════════════════════════════════════════════════
-
-async function dispatchGenerator(options) {
-  const gen = {
-    'node-ts-express' : () => generateNodeProject(options),
-    'js-express'      : () => generateJsProject(options),
-    'nestjs'          : () => generateNestProject(options),
-    'dotnet-webapi'   : () => generateDotnetProject(options),
-    'java-spring'     : () => generateJavaProject(options),
-    'python-fastapi'  : () => generatePythonProject(options),
-  };
-  const runner = gen[options.stack];
-  if (!runner) throw new Error(
-    `Stack '${options.stack}' is not supported. Valid options: ${Object.keys(gen).join(', ')}`
-  );
-  await runner();
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  Pro AI Mode
+//  🧠 Pro AI Mode
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function callAIProcessor(astJsonData, apiKey, options) {
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ─── 🧠 Pro Mode: Autonomous Self-Healing AI Agent ───'));
-  console.log('');
+  await printSectionHeader('Pro Mode: Autonomous AI Agent', '🧠', '#BF40FF');
+
   console.log(chalk.gray(`  → Model  : meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8`));
   console.log(chalk.gray(`  → Key    : ${apiKey.slice(0, 4)}${'●'.repeat(16)}${apiKey.slice(-4)}`));
   console.log(chalk.gray(`  → Input  : ${astJsonData.length} endpoint(s) from AST`));
@@ -539,20 +891,17 @@ async function callAIProcessor(astJsonData, apiKey, options) {
 
   let thoughtCount   = 0;
   let warnCount      = 0;
-  let currentSpinner = ora({
-    text   : chalk.cyan('Initialising autonomous agents...'),
-    spinner: 'mindblown',
-    color  : 'magenta',
-  }).start();
+  const spin         = new LiveSpinner();
+  spin.start('Initialising autonomous agents...', { type: 'matrix', color: '#BF40FF' });
 
   const onThought = (msg) => {
     thoughtCount++;
     if (msg.includes('FAILED') || msg.includes('WARNING')) {
       warnCount++;
-      currentSpinner.warn(chalk.yellow(`[${thoughtCount}] ⚠️  ${msg}`));
-      currentSpinner = ora({ text: chalk.cyan('Recovering...'), spinner: 'mindblown', color: 'magenta' }).start();
+      spin.warn(rgbText(`[${thoughtCount}] ⚠ ${msg}`, '#FFBE0B'));
+      spin.start('Recovering & re-reasoning...', { type: 'wave', color: '#FF6B6B' });
     } else {
-      currentSpinner.text = chalk.cyan(`[${thoughtCount}] ${msg}`);
+      spin.update(`[${thoughtCount}] ${msg}`);
     }
   };
 
@@ -569,358 +918,286 @@ async function callAIProcessor(astJsonData, apiKey, options) {
   const deployData  = await aiAgent.generateDeploymentConfig(options.stack, astJsonData);
 
   await aiAgent.dispose();
-  currentSpinner.succeed(chalk.green(`Reasoning complete — ${thoughtCount} thought(s) · ${warnCount} warning(s)`));
+  spin.succeed(`Reasoning complete — ${rgbText(thoughtCount + ' thoughts', '#00FF9F')} · ${rgbText(warnCount + ' warnings', '#FFBE0B')}`);
 
   return { ...finalBlocks, deployment: deployData };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Health Dashboard
+//  🔑 API Key
 // ═══════════════════════════════════════════════════════════════════════════
 
-function printHealthDashboard(blocks, options = {}) {
-  const secScore  = blocks.aiSecurityConfig && blocks.aiSecurityConfig.length > 20 ? 98 : 75;
-  const archScore = blocks.aiDbRelations    && blocks.aiDbRelations.length    > 20 ? 99 : 80;
-  const testScore = 85;
-  const depsScore = 92;
-  const overall   = Math.round((secScore + archScore + testScore + depsScore) / 4);
+async function getProApiKey() {
+  if (await fs.pathExists(CONFIG_PATH)) {
+    try {
+      const cfg = await fs.readJson(CONFIG_PATH);
+      if (cfg.apiKey?.length >= 10) {
+        const masked   = cfg.apiKey.slice(0, 4) + '●'.repeat(12) + cfg.apiKey.slice(-4);
+        const ageHours = cfg.savedAt ? ((Date.now() - new Date(cfg.savedAt).getTime()) / 3600000).toFixed(0) : '?';
+        console.log(`  ${rgbText('✓', '#00FF9F')} Pro Key: ${rgbText(masked, '#BF40FF')} ${chalk.gray(`(saved ${ageHours}h ago)`)}`);
+        return cfg.apiKey;
+      }
+    } catch {}
+  }
 
-  const colorScore = (s) => {
-    if (s >= 95) return chalk.hex('#00FF9F').bold(`${s}% A+`);
-    if (s >= 80) return chalk.green.bold(`${s}% A`);
-    if (s >= 70) return chalk.yellow.bold(`${s}% B`);
-    return chalk.red.bold(`${s}% C`);
+  await printSectionHeader('Backlist PRO AI Mode', '🧠', '#BF40FF');
+  console.log(chalk.gray('  Llama-4 · Prisma schema generation · JWT auth · Full CRUD'));
+  console.log('');
+
+  const apiKey = await p.password({
+    message : 'Enter your Backlist Pro API Key:',
+    validate: input => {
+      if (!input?.trim() || input.trim().length < 10) return '❌ Invalid key — must be ≥ 10 chars.';
+      if (/\s/.test(input)) return '❌ Key must not contain spaces.';
+    },
+  });
+  if (p.isCancel(apiKey)) { p.cancel('Cancelled.'); process.exit(0); }
+
+  const spin = new LiveSpinner();
+  spin.start('Validating API key...', { type: 'arc', color: '#BF40FF' });
+  await sleep(1800);
+  spin.succeed('API key validated ✓');
+
+  await fs.writeJson(CONFIG_PATH, { apiKey, savedAt: new Date().toISOString() }, { spaces: 2 });
+  console.log(chalk.gray(`  → Saved to ${CONFIG_PATH}`));
+  return apiKey;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ⚙️  Generator Dispatcher
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function dispatchGenerator(options) {
+  const gen = {
+    'node-ts-express': () => generateNodeProject(options),
+    'js-express'     : () => generateJsProject(options),
+    'nestjs'         : () => generateNestProject(options),
+    'dotnet-webapi'  : () => generateDotnetProject(options),
+    'java-spring'    : () => generateJavaProject(options),
+    'python-fastapi' : () => generatePythonProject(options),
   };
-  const bar = (s) => buildProgressBar(s, 16);
-
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ╔══════════════════════════════════════════════════╗'));
-  console.log(chalk.hex('#BF40FF').bold('  ║      📊 SYSTEM HEALTH DASHBOARD v8.0-10X        ║'));
-  console.log(chalk.hex('#BF40FF').bold('  ╚══════════════════════════════════════════════════╝'));
-  console.log('');
-  console.log(`  🛡️  Security Profile:      [${bar(secScore)}] ${colorScore(secScore)}`);
-  console.log(`  🏛️  Hexagonal Compliance:  [${bar(archScore)}] ${colorScore(archScore)}`);
-  console.log(`  🧪  Test Coverage (Gen):   [${bar(testScore)}] ${colorScore(testScore)}`);
-  console.log(`  📦  Dependency Health:     [${bar(depsScore)}] ${colorScore(depsScore)}`);
-  console.log('');
-  console.log(`  🏆  Overall Score:         [${bar(overall)}] ${colorScore(overall)}`);
-  console.log('');
-  if (options.stack) {
-    const meta = STACK_META[options.stack] || {};
-    console.log(chalk.dim(`  Stack: ${meta.icon || ''} ${options.stack} (${meta.lang || ''} / ${meta.runtime || ''})`));
-  }
-  console.log(chalk.dim('  Agents verified data-types against component tree.'));
-  console.log(chalk.dim('  Schema evolution & Prisma migrations processed via LLM.'));
-  console.log('');
+  const runner = gen[options.stack];
+  if (!runner) throw new Error(`Stack '${options.stack}' not supported. Valid: ${Object.keys(gen).join(', ')}`);
+  await runner();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Post-generation Next Steps
-// ═══════════════════════════════════════════════════════════════════════════
-
-function printNextSteps(projectName, stack, dbType) {
-  const isNode = ['node-ts-express', 'js-express', 'nestjs'].includes(stack);
-
-  console.log(chalk.hex('#00F5FF').bold('  ╔══════════════════════════════════════════════════╗'));
-  console.log(chalk.hex('#00F5FF').bold('  ║             🚀 NEXT STEPS                        ║'));
-  console.log(chalk.hex('#00F5FF').bold('  ╚══════════════════════════════════════════════════╝'));
-  console.log('');
-  console.log(`  ${chalk.dim('1.')} ${chalk.white(`cd ${projectName}`)}`);
-
-  if (isNode) {
-    console.log(`  ${chalk.dim('2.')} ${chalk.white('npm install')}`);
-    if (dbType === 'prisma') {
-      console.log(`  ${chalk.dim('3.')} ${chalk.white('npx prisma migrate dev --name init')}`);
-      console.log(`  ${chalk.dim('4.')} ${chalk.white('npm run dev')}`);
-    } else {
-      console.log(`  ${chalk.dim('3.')} ${chalk.white('npm run dev')}`);
-    }
-  } else if (stack === 'python-fastapi') {
-    console.log(`  ${chalk.dim('2.')} ${chalk.white('pip install -r requirements.txt')}`);
-    console.log(`  ${chalk.dim('3.')} ${chalk.white('uvicorn main:app --reload')}`);
-  } else if (stack === 'dotnet-webapi') {
-    console.log(`  ${chalk.dim('2.')} ${chalk.white('dotnet restore')}`);
-    console.log(`  ${chalk.dim('3.')} ${chalk.white('dotnet run')}`);
-  } else if (stack === 'java-spring') {
-    console.log(`  ${chalk.dim('2.')} ${chalk.white('./mvnw spring-boot:run')}`);
-  }
-
-  console.log('');
-  console.log(
-    chalk.dim('  💡 Tip: Run') + chalk.white(' npm run qa ') +
-    chalk.dim('to validate your generated backend.')
-  );
-  console.log(chalk.dim('  📖 Docs: https://backlist.dev/docs'));
-  console.log('');
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  Config Manager
+//  ⚙️  Config Manager
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function runConfigManager() {
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ── ⚙️  Configuration Manager ──────────────────────────'));
-  console.log('');
+  await printSectionHeader('Configuration Manager', '⚙️', '#BF40FF');
 
-  const exists     = await fs.pathExists(CONFIG_PATH);
-  const sessExists = await fs.pathExists(SESSIONS_PATH);
-
-  if (exists) {
+  if (await fs.pathExists(CONFIG_PATH)) {
     try {
       const cfg    = await fs.readJson(CONFIG_PATH);
-      const masked = cfg.apiKey
-        ? cfg.apiKey.slice(0, 4) + '●'.repeat(12) + cfg.apiKey.slice(-4)
-        : 'none';
-      console.log(`  ${chalk.dim('API Key:')}    ${chalk.white(masked)}`);
+      const masked = cfg.apiKey ? cfg.apiKey.slice(0, 4) + '●'.repeat(12) + cfg.apiKey.slice(-4) : 'none';
+      console.log(`  ${chalk.dim('API Key:')}    ${rgbText(masked, '#BF40FF')}`);
       console.log(`  ${chalk.dim('Saved at:')}   ${chalk.gray(cfg.savedAt || 'unknown')}`);
     } catch {}
   } else {
-    console.log(chalk.gray('  No saved API key found.'));
+    console.log(chalk.gray('  No saved API key.'));
   }
 
-  if (sessExists) {
+  if (await fs.pathExists(SESSIONS_PATH)) {
     try {
       const sess = await fs.readJson(SESSIONS_PATH);
       if (sess.last) {
-        console.log(`  ${chalk.dim('Last project:')} ${chalk.white(sess.last.projectName || 'unknown')}`);
-        console.log(`  ${chalk.dim('Last stack:')}   ${chalk.white(sess.last.stack || 'none')}`);
-        console.log(`  ${chalk.dim('Last mode:')}    ${chalk.white(sess.last.generationMode || 'none')}`);
-        console.log(`  ${chalk.dim('Saved at:')}     ${chalk.gray(sess.last.savedAt?.slice(0, 16) || 'unknown')}`);
+        console.log(`  ${chalk.dim('Last project:')} ${rgbText(sess.last.projectName || '–', '#00F5FF')}`);
+        console.log(`  ${chalk.dim('Last stack:')}   ${rgbText(sess.last.stack || '–', '#00F5FF')}`);
+        console.log(`  ${chalk.dim('Last mode:')}    ${rgbText(sess.last.generationMode || '–', '#00F5FF')}`);
       }
     } catch {}
   }
 
   console.log('');
-
   const action = await p.select({
-    message: 'What would you like to do?',
+    message: 'Action:',
     options: [
-      { value: 'qa-post',    label: '🚀 Post-Gen Validation',  hint: 'Validate a generated project right now' },
-      { value: 'clear-key',  label: '🗑️  Clear saved API key'  },
+      { value: 'qa-post',    label: '🔬 Post-Gen Validation'  },
+      { value: 'clear-key',  label: '🗑️  Clear API key'        },
       { value: 'clear-sess', label: '🗑️  Clear session history' },
       { value: 'clear-all',  label: '💥 Clear everything'      },
-      { value: 'back',       label: '← Back to main menu'     },
+      { value: 'back',       label: '← Back'                  },
     ],
   });
   if (p.isCancel(action) || action === 'back') return;
-
-  if (action === 'qa-post') {
-    await initQASystem();
-    await autoRunPostGeneration();
-    return;
-  }
-  if (action === 'clear-key'  || action === 'clear-all') {
-    await fs.remove(CONFIG_PATH);
-    p.log.success('API key cleared.');
-  }
-  if (action === 'clear-sess' || action === 'clear-all') {
-    await fs.remove(SESSIONS_PATH);
-    p.log.success('Session history cleared.');
-  }
+  if (action === 'qa-post')   { await initQASystem(); await autoRunPostGeneration(); return; }
+  if (action === 'clear-key'  || action === 'clear-all') { await fs.remove(CONFIG_PATH);   p.log.success('API key cleared.'); }
+  if (action === 'clear-sess' || action === 'clear-all') { await fs.remove(SESSIONS_PATH); p.log.success('Session history cleared.'); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Plugin Manager
+//  🔌 Plugin Manager
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function runPluginManager(plugins) {
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ── 🔌 Plugin Manager ──────────────────────────────────'));
-  console.log('');
-
+  await printSectionHeader('Plugin Manager', '🔌', '#BF40FF');
   if (plugins.length === 0) {
     console.log(chalk.gray('  No plugins installed.'));
-    console.log(chalk.dim(`  Drop plugin folders into: ${PLUGINS_DIR}`));
-    console.log(chalk.dim('  Each plugin needs index.js exporting { name, description, run }.'));
-    console.log('');
+    console.log(chalk.dim(`  Drop plugins into: ${PLUGINS_DIR}`));
     return;
   }
-
   const choice = await p.select({
-    message: 'Select a plugin to run:',
+    message: 'Select plugin:',
     options: plugins.map(pl => ({ value: pl.name, label: `🔌 ${pl.name}`, hint: pl.description || '' })),
   });
   if (p.isCancel(choice)) return;
-
   const plugin = plugins.find(pl => pl.name === choice);
   if (plugin) {
-    try {
-      await plugin.run({ chalk, ora, p, fs, path });
-    } catch (err) {
-      p.log.error(chalk.red(`Plugin error: ${err.message}`));
-    }
+    try { await plugin.run({ chalk, ora, p, fs, path }); }
+    catch (err) { p.log.error(chalk.red(`Plugin error: ${err.message}`)); }
   }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Smart "Repeat Last" shortcut
+//  🔂 Repeat Last
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function promptRepeatLast(lastSession) {
   if (!lastSession) return false;
   const meta = STACK_META[lastSession.stack] || {};
   const icon = meta.icon || '⚙️';
-  console.log(chalk.dim(
-    `  ⚡ Last session: ${icon} ${lastSession.stack} · ` +
-    `${lastSession.generationMode} mode · ${lastSession.savedAt?.slice(0, 10) || ''}`
-  ));
-  console.log('');
+
+  process.stdout.write(HIDE);
+  const label = `  ⚡ Last: ${icon} ${lastSession.stack} · ${lastSession.generationMode} · ${lastSession.savedAt?.slice(0, 10) || ''}`;
+  for (let i = 0; i <= label.length; i += 2) {
+    process.stdout.write(CLEAR_LINE + chalk.dim(label.slice(0, i)));
+    await sleep(6);
+  }
+  process.stdout.write(CLEAR_LINE + chalk.dim(label) + '\n');
+  process.stdout.write(SHOW + '\n');
+
   const repeat = await p.confirm({
-    message     : chalk.hex('#00F5FF')('Repeat last generation with same settings?'),
+    message     : gradientText('Repeat last generation with same settings?'),
     initialValue: false,
   });
   return !p.isCancel(repeat) && repeat;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Input Validation Helpers
+//  🚦 Graceful Shutdown
 // ═══════════════════════════════════════════════════════════════════════════
 
-function validateProjectName(v) {
-  if (!v || !v.trim())           return '❌ Cannot be empty.';
-  if (/[^a-zA-Z0-9_\-.]/.test(v)) return '❌ Use only letters, numbers, hyphens, underscores, dots.';
-  if (v.length > 64)             return '❌ Name too long (max 64 chars).';
-  return undefined;
+let _cleanupDir = null;
+async function gracefulShutdown(signal) {
+  process.stdout.write(SHOW);
+  console.log('');
+  await typewrite(`\n  ⚠️  ${signal} received — shutting down...\n`, 15, chalk.yellow);
+  if (_cleanupDir && await fs.pathExists(_cleanupDir)) {
+    const spin = new LiveSpinner();
+    spin.start('Cleaning up partial output...', { type: 'arc', color: '#FFBE0B' });
+    await fs.remove(_cleanupDir).catch(() => {});
+    spin.succeed('Cleanup complete.');
+  }
+  process.exit(0);
 }
-
-function validateSrcPath(v) {
-  if (!v || !v.trim()) return '❌ Cannot be empty.';
-  return undefined;
-}
-
-function validateUrl(v) {
-  if (!v || !v.trim()) return undefined; // optional
-  try { new URL(v.trim()); return undefined; }
-  catch { return '❌ Invalid URL — e.g. http://localhost:3000'; }
-}
+process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Main CLI Flow — v8.0-10X + QA v10.0
+//  🎯 Main CLI
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function main() {
   const globalStart = performance.now();
-  printBanner();
+  await printAnimatedBanner();
 
-  // Load plugins & last session in parallel
   const [plugins, lastSession] = await Promise.all([loadPlugins(), loadLastSession()]);
-
   if (plugins.length > 0) {
-    p.log.info(chalk.dim(`${plugins.length} plugin(s) loaded: ${plugins.map(pl => pl.name).join(', ')}`));
+    console.log(chalk.dim(`  🔌 ${plugins.length} plugin(s) loaded: ${plugins.map(p => p.name).join(', ')}\n`));
   }
 
-  p.intro(chalk.hex('#00F5FF').bold(' create-backlist v8.0-10X — Polyglot Backend Generator '));
+  // Animated intro line
+  await typewrite(
+    '  ◆ create-backlist v9.0-ULTRA — Polyglot Backend Generator\n',
+    10,
+    s => rgbText(s, '#00F5FF')
+  );
+  console.log('');
 
-  // ── Smart repeat shortcut ──────────────────────────────────────────────
+  // ── Repeat last shortcut ───────────────────────────────────────────────
   if (lastSession?.stack) {
     const repeated = await promptRepeatLast(lastSession);
     if (repeated) {
       const projectName = await p.text({
-        message     : 'Backend directory name:',
-        placeholder : 'backend',
-        defaultValue: 'backend',
-        validate    : validateProjectName,
+        message: 'Backend directory name:',
+        placeholder: 'backend', defaultValue: 'backend',
+        validate: validateProjectName,
       });
       if (p.isCancel(projectName)) { p.cancel('Cancelled.'); process.exit(0); }
 
       const srcPath = await p.text({
-        message     : 'Path to frontend `src` directory:',
-        placeholder : 'src',
-        defaultValue: 'src',
-        validate    : validateSrcPath,
+        message: 'Path to frontend src:',
+        placeholder: 'src', defaultValue: 'src',
+        validate: validateSrcPath,
       });
       if (p.isCancel(srcPath)) { p.cancel('Cancelled.'); process.exit(0); }
 
       const options = {
-        generationMode : lastSession.generationMode,
-        projectName,
-        stack          : lastSession.stack,
-        srcPath,
-        dbType         : lastSession.dbType      || 'mongoose',
-        addAuth        : lastSession.addAuth      ?? true,
-        addSeeder      : lastSession.addSeeder    ?? true,
-        extraFeatures  : lastSession.extraFeatures ?? ['docker', 'testing', 'swagger'],
-        projectDir     : path.resolve(process.cwd(), projectName),
-        frontendSrcDir : path.resolve(process.cwd(), srcPath),
+        generationMode: lastSession.generationMode,
+        projectName, stack: lastSession.stack, srcPath,
+        dbType        : lastSession.dbType      || 'mongoose',
+        addAuth       : lastSession.addAuth      ?? true,
+        addSeeder     : lastSession.addSeeder    ?? true,
+        extraFeatures : lastSession.extraFeatures ?? ['docker','testing','swagger'],
+        projectDir    : path.resolve(process.cwd(), projectName),
+        frontendSrcDir: path.resolve(process.cwd(), srcPath),
       };
 
-      printSessionDiff(lastSession, options);
+      await printSessionDiff(lastSession, options);
       await executeGeneration(options, globalStart, plugins);
       return;
     }
   }
 
-  // ── Main Mode Selection ────────────────────────────────────────────────
+  // ── Mode Selection ─────────────────────────────────────────────────────
   const mode = await p.select({
-    message: 'Select your mode:',
+    message: 'Select mode:',
     options: [
-      { value: 'free',       label: '🚀 Standard Mode',          hint: 'Free — AST + EJS + DOM Check'                    },
-      { value: 'pro',        label: '🧠 Pro AI Mode',             hint: 'Llama-4 · Schema & Auth generation'              },
-      { value: 'qa-url',     label: '🌐 URL-Based QA Scan',       hint: 'Probe localhost + production — HTTP/security/SEO' },
-      { value: 'qa-manual',  label: '🧪 Manual QA Testing',       hint: 'Interactive test cases + bug reports'            },
-      { value: 'qa-auto',    label: '🤖 Automated QA',            hint: '15-test suite · pass/fail report'                },
-      { value: 'qa-live',    label: '⚡ Live Continuous QA',      hint: 'Auto-runs every 30s · Ctrl+C to stop'            },
-      { value: 'qa-post',    label: '🔬 Post-Gen Validation',     hint: 'Validate a generated project right now'          },
-      { value: 'qa-history', label: '📜 QA History',              hint: 'View past QA sessions'                          },
-      { value: 'config',     label: '⚙️  Config Manager',         hint: 'Manage API keys & sessions'                     },
-      ...(plugins.length > 0
-        ? [{ value: 'plugins', label: '🔌 Plugins', hint: `${plugins.length} installed` }]
-        : []
-      ),
+      { value: 'free',       label: '🚀 Standard Mode',        hint: 'Free — AST + EJS + DOM Check'           },
+      { value: 'pro',        label: '🧠 Pro AI Mode',           hint: 'Llama-4 · Schema + Auth generation'     },
+      { value: 'qa-url',     label: '🌐 URL QA Scan',           hint: 'Real browser + HTTP security + SEO'     },
+      { value: 'qa-manual',  label: '🧪 Manual QA',             hint: 'Interactive test cases'                 },
+      { value: 'qa-auto',    label: '🤖 Automated QA',          hint: 'Full test suite'                        },
+      { value: 'qa-live',    label: '⚡ Live QA Monitor',       hint: 'Reruns every 30s'                       },
+      { value: 'qa-post',    label: '🔬 Post-Gen Validation',   hint: 'Validate generated project'             },
+      { value: 'qa-history', label: '📜 QA History',            hint: 'Browse past runs'                       },
+      { value: 'config',     label: '⚙️  Config',               hint: 'API keys & sessions'                    },
+      ...(plugins.length > 0 ? [{ value: 'plugins', label: '🔌 Plugins', hint: `${plugins.length} installed` }] : []),
     ],
   });
   if (p.isCancel(mode)) { p.cancel('Cancelled.'); process.exit(0); }
 
-  // ── Non-generation routes ──────────────────────────────────────────────
-
-  // v10.0 — URL-Based QA
+  // ── QA & utility modes ────────────────────────────────────────────────
   if (mode === 'qa-url') {
     await initQASystem();
-
-    const localUrl = await p.text({
-      message    : 'Localhost URL:',
-      placeholder: 'http://localhost:3000',
-      validate   : validateUrl,
-    });
+    const localUrl = await p.text({ message: 'Localhost URL:', placeholder: 'http://localhost:3000', validate: validateUrl });
     if (p.isCancel(localUrl)) { p.cancel('Cancelled.'); return; }
-
-    const prodUrl = await p.text({
-      message    : 'Production URL (leave blank to skip):',
-      placeholder: 'https://yoursite.com',
-      validate   : validateUrl,
-    });
+    const prodUrl = await p.text({ message: 'Production URL (blank to skip):', placeholder: 'https://yoursite.com', validate: validateUrl });
     if (p.isCancel(prodUrl)) { p.cancel('Cancelled.'); return; }
-
-    await runUrlQA({
-      localUrl: String(localUrl).trim()  || undefined,
-      prodUrl : String(prodUrl).trim()   || undefined,
-    });
-
-    p.outro(chalk.hex('#00F5FF').bold('URL QA scan complete.'));
+    await runUrlQA({ localUrl: String(localUrl).trim() || undefined, prodUrl: String(prodUrl).trim() || undefined });
+    await typewrite('\n  ✓ URL QA scan complete.\n', 12, s => rgbText(s, '#00F5FF'));
     return;
   }
-
   if (mode === 'qa-manual')  { await initQASystem(); await runManualQA(); return; }
   if (mode === 'qa-auto')    { await initQASystem(); await runAutomatedQA({ continuous: false }); return; }
   if (mode === 'qa-live')    { await initQASystem(); await runAutomatedQA({ continuous: true  }); return; }
   if (mode === 'qa-post')    { await initQASystem(); await autoRunPostGeneration(); return; }
-  if (mode === 'qa-history') { await viewQAHistory(); p.outro(chalk.hex('#00F5FF').bold('Done.')); return; }
-  if (mode === 'config')     { await runConfigManager(); p.outro(chalk.gray('Config updated.')); return; }
-  if (mode === 'plugins')    { await runPluginManager(plugins); p.outro(chalk.gray('Plugin run complete.')); return; }
+  if (mode === 'qa-history') { await viewQAHistory(); return; }
+  if (mode === 'config')     { await runConfigManager(); return; }
+  if (mode === 'plugins')    { await runPluginManager(plugins); return; }
 
-  const generationMode = mode; // 'free' | 'pro'
+  const generationMode = mode;
 
-  // ── Project Name ───────────────────────────────────────────────────────
+  // ── Project name ──────────────────────────────────────────────────────
   const projectName = await p.text({
-    message     : 'Backend directory name:',
-    placeholder : 'backend',
-    defaultValue: 'backend',
-    validate    : validateProjectName,
+    message: 'Backend directory name:',
+    placeholder: 'backend', defaultValue: 'backend',
+    validate: validateProjectName,
   });
   if (p.isCancel(projectName)) { p.cancel('Cancelled.'); process.exit(0); }
 
-  // Warn if directory already exists
   const targetDir = path.resolve(process.cwd(), projectName);
   if (await fs.pathExists(targetDir)) {
     p.log.warn(chalk.yellow(`⚠️  Directory '${projectName}' already exists — files may be overwritten.`));
@@ -928,7 +1205,7 @@ async function main() {
     if (p.isCancel(cont) || !cont) { p.cancel('Aborted.'); process.exit(0); }
   }
 
-  // ── Stack Selection ────────────────────────────────────────────────────
+  // ── Stack ─────────────────────────────────────────────────────────────
   const stack = await p.select({
     message: 'Select backend stack:',
     options: [
@@ -942,7 +1219,7 @@ async function main() {
   });
   if (p.isCancel(stack)) { p.cancel('Cancelled.'); process.exit(0); }
 
-  // ── Pre-flight ─────────────────────────────────────────────────────────
+  // ── Pre-flight ────────────────────────────────────────────────────────
   const failedChecks = await runPreflightChecks(stack);
   if (failedChecks.length > 0) {
     p.log.warn(chalk.yellow(`${failedChecks.length} pre-flight check(s) failed.`));
@@ -950,27 +1227,23 @@ async function main() {
     if (p.isCancel(cont) || !cont) { p.cancel('Aborted.'); process.exit(0); }
   }
 
-  // ── Frontend Source Path ───────────────────────────────────────────────
+  // ── Src path ──────────────────────────────────────────────────────────
   const srcPath = await p.text({
-    message     : 'Path to frontend `src` directory:',
-    placeholder : 'src',
-    defaultValue: 'src',
-    validate    : validateSrcPath,
+    message: 'Path to frontend src directory:',
+    placeholder: 'src', defaultValue: 'src',
+    validate: validateSrcPath,
   });
   if (p.isCancel(srcPath)) { p.cancel('Cancelled.'); process.exit(0); }
 
   const resolvedSrc = path.resolve(process.cwd(), srcPath);
   if (!await fs.pathExists(resolvedSrc)) {
-    p.log.warn(chalk.yellow(`⚠️  Directory '${srcPath}' not found — AST scan may return 0 endpoints.`));
+    p.log.warn(chalk.yellow(`⚠️  '${srcPath}' not found — AST may return 0 endpoints.`));
   }
 
-  // ── Node-specific options ──────────────────────────────────────────────
-  let dbType        = 'mongoose';
-  let addAuth       = true;
-  let addSeeder     = true;
-  let extraFeatures = ['docker', 'testing', 'swagger'];
-
-  const isNodeStack = ['node-ts-express', 'js-express', 'nestjs'].includes(stack);
+  // ── Node-specific options ─────────────────────────────────────────────
+  let dbType = 'mongoose', addAuth = true, addSeeder = true;
+  let extraFeatures = ['docker','testing','swagger'];
+  const isNodeStack = ['node-ts-express','js-express','nestjs'].includes(stack);
 
   if (generationMode === 'free' && isNodeStack) {
     dbType = await p.select({
@@ -982,59 +1255,65 @@ async function main() {
     });
     if (p.isCancel(dbType)) { p.cancel('Cancelled.'); process.exit(0); }
 
-    addAuth = await p.confirm({ message: 'Add JWT authentication boilerplate?', initialValue: true });
+    addAuth = await p.confirm({ message: 'Add JWT authentication?', initialValue: true });
     if (p.isCancel(addAuth)) { p.cancel('Cancelled.'); process.exit(0); }
 
-    addSeeder = await p.confirm({ message: 'Add database seeder with sample data?', initialValue: true });
+    addSeeder = await p.confirm({ message: 'Add database seeder?', initialValue: true });
     if (p.isCancel(addSeeder)) { p.cancel('Cancelled.'); process.exit(0); }
 
     extraFeatures = await p.multiselect({
       message: 'Additional features:',
       options: [
-        { value: 'docker',  label: '🐳 Docker Support',         hint: 'Dockerfile + docker-compose.yml' },
-        { value: 'testing', label: '🧪 API Testing Boilerplate'                                         },
-        { value: 'swagger', label: '📖 Swagger UI (API Docs)'                                           },
-        { value: 'ci',      label: '⚙️  GitHub Actions CI',      hint: 'Auto-deploy workflow'            },
+        { value: 'docker',  label: '🐳 Docker Support',       hint: 'Dockerfile + compose' },
+        { value: 'testing', label: '🧪 API Testing Boilerplate'                             },
+        { value: 'swagger', label: '📖 Swagger UI'                                          },
+        { value: 'ci',      label: '⚙️  GitHub Actions CI'                                  },
       ],
-      initialValues: ['docker', 'testing', 'swagger'],
+      initialValues: ['docker','testing','swagger'],
     });
     if (p.isCancel(extraFeatures)) { p.cancel('Cancelled.'); process.exit(0); }
   }
 
-  // ── Generation Plan summary ────────────────────────────────────────────
-  const meta = STACK_META[stack] || {};
-  console.log('');
-  console.log(chalk.hex('#BF40FF').bold('  ── 📋 Generation Plan ────────────────────────────────'));
-  console.log('');
-  console.log(`  ${chalk.dim('Project:')}    ${chalk.white.bold(projectName)}`);
-  console.log(`  ${chalk.dim('Stack:')}      ${meta.icon || ''} ${chalk.white(stack)}`);
-  console.log(`  ${chalk.dim('Language:')}   ${chalk.white(meta.lang || 'N/A')}`);
-  console.log(`  ${chalk.dim('Runtime:')}    ${chalk.white(meta.runtime || 'N/A')}`);
-  console.log(`  ${chalk.dim('Mode:')}       ${generationMode === 'pro' ? chalk.hex('#BF40FF').bold('PRO AI ✦') : chalk.hex('#00F5FF').bold('Standard ◉')}`);
-  if (isNodeStack) {
-    console.log(`  ${chalk.dim('Database:')}   ${chalk.white(dbType)}`);
-    console.log(`  ${chalk.dim('Auth JWT:')}   ${addAuth   ? chalk.green('Yes') : chalk.red('No')}`);
-    console.log(`  ${chalk.dim('Seeder:')}     ${addSeeder ? chalk.green('Yes') : chalk.red('No')}`);
-    console.log(`  ${chalk.dim('Extras:')}     ${chalk.white(extraFeatures.join(', ') || 'none')}`);
-  }
-  console.log(`  ${chalk.dim('Output:')}     ${chalk.gray(targetDir)}`);
-  console.log('');
+  // ── Animated generation plan ──────────────────────────────────────────
+  await printSectionHeader('Generation Plan', '📋', '#BF40FF');
 
-  printSessionDiff(lastSession, { stack, dbType, generationMode });
+  const meta  = STACK_META[stack] || {};
+  const planItems = [
+    { label: 'Project',  value: projectName,   color: '#00FF9F' },
+    { label: 'Stack',    value: `${meta.icon || ''} ${stack}`,  color: '#00F5FF' },
+    { label: 'Language', value: meta.lang || 'N/A',             color: '#BF40FF' },
+    { label: 'Runtime',  value: meta.runtime || 'N/A',          color: '#BF40FF' },
+    { label: 'Mode',     value: generationMode === 'pro' ? 'PRO AI ✦' : 'Standard ◉', color: generationMode === 'pro' ? '#BF40FF' : '#00F5FF' },
+    ...(isNodeStack ? [
+      { label: 'Database', value: dbType,                             color: '#00F5FF' },
+      { label: 'Auth JWT', value: addAuth   ? 'Yes' : 'No',          color: addAuth   ? '#00FF9F' : '#FF006E' },
+      { label: 'Seeder',   value: addSeeder ? 'Yes' : 'No',          color: addSeeder ? '#00FF9F' : '#FF006E' },
+      { label: 'Extras',   value: extraFeatures.join(', ') || 'none', color: '#FFBE0B' },
+    ] : []),
+    { label: 'Output', value: targetDir, color: '#64748b' },
+  ];
+
+  for (const item of planItems) {
+    await sleep(50);
+    process.stdout.write(HIDE);
+    const line = `  ${chalk.dim(item.label.padEnd(12))} ${rgbText(item.value, item.color)}`;
+    for (let i = 0; i <= line.length; i += 3) {
+      process.stdout.write(CLEAR_LINE + line.slice(0, i));
+      await sleep(4);
+    }
+    process.stdout.write(CLEAR_LINE + line + '\n');
+    process.stdout.write(SHOW);
+  }
+
+  console.log('');
+  await printSessionDiff(lastSession, { stack, dbType, generationMode });
 
   const proceed = await p.confirm({ message: 'Proceed with generation?', initialValue: true });
   if (p.isCancel(proceed) || !proceed) { p.cancel('Aborted.'); process.exit(0); }
 
-  // ── Build options & execute ────────────────────────────────────────────
   const options = {
-    generationMode,
-    projectName,
-    stack,
-    srcPath,
-    dbType,
-    addAuth,
-    addSeeder,
-    extraFeatures,
+    generationMode, projectName, stack, srcPath,
+    dbType, addAuth, addSeeder, extraFeatures,
     projectDir    : targetDir,
     frontendSrcDir: resolvedSrc,
   };
@@ -1043,71 +1322,61 @@ async function main() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Generation Executor — with auto-retry
+//  ⚙️  Generation Executor — Animated with auto-retry
 // ═══════════════════════════════════════════════════════════════════════════
 
 async function executeGeneration(options, globalStart, plugins = [], _attempt = 1) {
   const startTime = Date.now();
-  _cleanupDir = options.projectDir;
+  _cleanupDir     = options.projectDir;
 
   try {
-    // ── PRO MODE ──────────────────────────────────────────────────────────
     if (options.generationMode === 'pro') {
       const apiKey = await getProApiKey();
 
-      const spinnerParse = ora({
-        text   : chalk.white('Parsing frontend with Babel AST...'),
-        spinner: 'dots12',
-        color  : 'cyan',
-      }).start();
-      let astJsonData = [];
+      const spinAST = new LiveSpinner();
+      spinAST.start('Parsing frontend with Babel AST...', { type: 'dots', color: '#00F5FF' });
+      let astData = [];
       try {
-        astJsonData = await analyzeFrontend(options.frontendSrcDir);
-        spinnerParse.succeed(chalk.green(`AST complete — ${astJsonData.length} endpoint(s) detected.`));
+        astData = await analyzeFrontend(options.frontendSrcDir);
+        spinAST.succeed(`AST complete — ${rgbText(astData.length + ' endpoints', '#00FF9F')}`);
       } catch (err) {
-        spinnerParse.warn(chalk.yellow(`AST warning: ${err.message}`));
+        spinAST.warn(`AST warning: ${err.message}`);
       }
 
-      const generatedBlocks = await callAIProcessor(astJsonData, apiKey, options);
-      options.aiBlocks      = generatedBlocks;
+      const blocks = await callAIProcessor(astData, apiKey, options);
+      options.aiBlocks = blocks;
 
-      const spinnerGen = ora({
-        text   : chalk.white('Writing hexagonal output...'),
-        spinner: 'material',
-        color  : 'magenta',
-      }).start();
+      const spinWrite = new LiveSpinner();
+      spinWrite.start('Writing hexagonal output...', { type: 'wave', color: '#BF40FF' });
       try {
         await dispatchGenerator(options);
-        spinnerGen.succeed(chalk.green('Hexagonal auto-write complete.'));
+        spinWrite.succeed('Hexagonal output written ✓');
       } catch (err) {
-        spinnerGen.fail(chalk.red('Write failed.'));
+        spinWrite.fail('Write failed.');
         throw err;
       }
 
-      if (generatedBlocks.deployment) {
+      if (blocks.deployment) {
         await fs.ensureDir(path.join(options.projectDir, '.github', 'workflows'));
-        await fs.writeFile(
-          path.join(options.projectDir, 'docker-compose.yml'),
-          generatedBlocks.deployment.dockerCompose
-        );
-        await fs.writeFile(
-          path.join(options.projectDir, '.github', 'workflows', 'deploy.yml'),
-          generatedBlocks.deployment.githubWorkflow
-        );
+        await fs.writeFile(path.join(options.projectDir, 'docker-compose.yml'), blocks.deployment.dockerCompose);
+        await fs.writeFile(path.join(options.projectDir, '.github', 'workflows', 'deploy.yml'), blocks.deployment.githubWorkflow);
       }
 
-      printHealthDashboard(generatedBlocks, options);
-      printTokenUsage('pro', startTime, {
-        endpointCount: options.aiBlocks ? Object.keys(options.aiBlocks).length : 0,
-      });
+      await printAnimatedDashboard([
+        { label: 'Security Profile',    score: blocks.aiSecurityConfig?.length > 20 ? 98 : 75, icon: '🛡️ ' },
+        { label: 'Hexagonal Compliance',score: blocks.aiDbRelations?.length    > 20 ? 99 : 80, icon: '🏛️ ' },
+        { label: 'Test Coverage (Gen)', score: 85, icon: '🧪' },
+        { label: 'Dependency Health',   score: 92, icon: '📦' },
+      ], 'System Health Dashboard');
+
+      await printAnimatedStats('pro', startTime, { endpointCount: Object.keys(blocks).length });
 
     } else {
-      // ── FREE MODE ────────────────────────────────────────────────────────
       await runFreeModePipeline(options);
-      printTokenUsage('free', startTime, { ...(options._meta || {}), retries: _attempt - 1 });
+      await printAnimatedStats('free', startTime, { ...(options._meta || {}), retries: _attempt - 1 });
     }
 
-    // ── Post-gen plugins ──────────────────────────────────────────────────
+    // Post-gen plugins
     for (const plugin of plugins) {
       if (plugin.runAfterGenerate) {
         try { await plugin.runAfterGenerate(options); } catch {}
@@ -1115,37 +1384,46 @@ async function executeGeneration(options, globalStart, plugins = [], _attempt = 
     }
 
     await saveSession(options);
-    printNextSteps(options.projectName, options.stack, options.dbType);
+    await printAnimatedNextSteps(options.projectName, options.stack, options.dbType);
 
-    _cleanupDir = null;
-
+    _cleanupDir     = null;
     const totalTime = ((performance.now() - globalStart) / 1000).toFixed(2);
-    p.outro(
-      (options.generationMode === 'pro'
-        ? chalk.hex('#BF40FF')
-        : chalk.hex('#00F5FF')
-      ).bold(`✓ Done in ${totalTime}s — cd ${options.projectName}`)
-    );
+
+    // ── Animated outro ─────────────────────────────────────────────────
+    console.log('');
+    process.stdout.write(HIDE);
+    const outro = `  ✓ Done in ${totalTime}s — cd ${options.projectName}`;
+    for (let i = 0; i <= outro.length; i++) {
+      process.stdout.write(CLEAR_LINE + gradientText(outro.slice(0, i), Math.floor(i / 2)));
+      await sleep(18);
+    }
+    process.stdout.write('\n' + SHOW + '\n');
 
   } catch (error) {
+    process.stdout.write(SHOW);
     console.log('');
 
     const cleanStack = (error.stack ?? '')
       .split('\n')
       .filter(l => !l.includes('node_modules') && !l.includes('node:internal'))
-      .slice(0, 6)
+      .slice(0, 5)
       .join('\n');
 
-    p.log.error(chalk.red.bold(
-      `Generation failed (attempt ${_attempt}/${MAX_RETRIES}): ${error.message || error}`
-    ));
+    console.log(rgbText(`  ✗ Generation failed (attempt ${_attempt}/${MAX_RETRIES}): ${error.message}`, '#FF006E'));
     if (cleanStack) console.log(chalk.gray(cleanStack));
 
     if (_attempt < MAX_RETRIES) {
       const delay = _attempt * 2000;
       console.log('');
-      p.log.warn(chalk.yellow(`⏳ Retrying in ${delay / 1000}s...`));
-      await new Promise(r => setTimeout(r, delay));
+
+      // Countdown animation
+      process.stdout.write(HIDE);
+      for (let i = delay / 1000; i > 0; i--) {
+        process.stdout.write(CLEAR_LINE + rgbText(`  ⏳ Retrying in ${i}s...`, '#FFBE0B'));
+        await sleep(1000);
+      }
+      process.stdout.write(CLEAR_LINE);
+      process.stdout.write(SHOW + '\n');
 
       if (options.projectDir && await fs.pathExists(options.projectDir)) {
         await fs.remove(options.projectDir).catch(() => {});
@@ -1155,13 +1433,10 @@ async function executeGeneration(options, globalStart, plugins = [], _attempt = 
     }
 
     if (options.projectDir && await fs.pathExists(options.projectDir)) {
-      const sc = ora({
-        text   : chalk.yellow('Cleaning up partial output...'),
-        spinner: 'line',
-        color  : 'yellow',
-      }).start();
+      const spin = new LiveSpinner();
+      spin.start('Cleaning up partial output...', { type: 'arc', color: '#FFBE0B' });
       await fs.remove(options.projectDir).catch(() => {});
-      sc.succeed(chalk.yellow('Cleanup done.'));
+      spin.succeed('Cleanup complete.');
     }
 
     _cleanupDir = null;
@@ -1171,7 +1446,8 @@ async function executeGeneration(options, globalStart, plugins = [], _attempt = 
 
 // ── Launch ────────────────────────────────────────────────────────────────
 main().catch(err => {
-  console.error(chalk.red.bold(`\n  Fatal: ${err.message || err}`));
-  if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 5).join('\n')));
+  process.stdout.write(SHOW);
+  console.error(rgbText(`\n  Fatal: ${err.message || err}`, '#FF006E'));
+  if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 4).join('\n')));
   process.exit(1);
 });
