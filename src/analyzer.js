@@ -848,4 +848,43 @@ export async function performPathScan(endpoints) {
     }
   }
   return inconsistencies;
+  
+}
+// ── performLowCostPathScan (alias for performPathScan) ────────────────────
+export async function performLowCostPathScan(srcDir, endpoints) {
+  return performPathScan(endpoints);
+}
+
+// ── extractComponentTreeTypes ─────────────────────────────────────────────
+export async function extractComponentTreeTypes(srcDir) {
+  if (!fs.existsSync(srcDir)) return [];
+
+  const files = await glob(
+    `${normalizeSlashes(srcDir)}/**/*.{jsx,tsx,ts,js}`,
+    { ignore: ['**/node_modules/**', '**/dist/**', '**/build/**'] }
+  );
+
+  const typeMap = {};
+
+  await withConcurrency(files, async (file) => {
+    try {
+      const code = await fs.readFile(file, 'utf-8');
+      const ast  = parser.parse(code, PARSE_OPTIONS);
+      traverse(ast, {
+        TSPropertySignature(nodePath) {
+          const key = nodePath.node.key?.name;
+          const ann = nodePath.node.typeAnnotation?.typeAnnotation;
+          if (!key || !ann) return;
+          const tsMap = {
+            TSStringKeyword:  'String',
+            TSNumberKeyword:  'Number',
+            TSBooleanKeyword: 'Boolean',
+          };
+          if (tsMap[ann.type]) typeMap[key] = tsMap[ann.type];
+        },
+      });
+    } catch {}
+  }, PARALLEL_LIMIT);
+
+  return Object.entries(typeMap).map(([field, type]) => ({ field, type }));
 }
