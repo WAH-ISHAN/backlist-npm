@@ -1,6 +1,6 @@
 {
   "name": "create-backlist",
-  "version": "10.0.3",
+  "version": "10.0.4",
   "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI with Live QA.",
   "type": "module",
   "bin": {
@@ -12,9 +12,13 @@
     "src",
     "AiModuls"
   ],
+  
   "scripts": {
     "start"       : "node bin/index.js",
     "qa"          : "node bin/qa.js",
+      "qa:scan"    : "node bin/qa.js scan --url=http://localhost:3000",
+        
+    "qa:install" : "npx playwright install chromium",
     "qa:auto"     : "node bin/qa.js auto",
     "qa:live"     : "node bin/qa.js auto --continuous",
     "qa:manual"   : "node bin/qa.js manual",
@@ -26,6 +30,7 @@
   "author": "W.A.H.ISHAN",
   "license": "MIT",
   "dependencies": {
+     "playwright": "^1.45.0",
     "@babel/parser"   : "^7.22.7",
     "@babel/traverse" : "^7.22.8",
     "@clack/prompts"  : "^0.7.0",
