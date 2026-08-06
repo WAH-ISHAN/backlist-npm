@@ -61,6 +61,8 @@ backlist <command> [options]
 
 Backend & Quality:
   gen            Generate backend from frontend (AST, 18+ stacks)
+  auto           🤖 Autopilot — zero prompts: auto-detect project, generate,
+                 install & run the FULL system (backend + frontend)
   qa             Run QA: auto | scan | manual | history | post-gen
 
 Build & Run:
@@ -94,6 +96,18 @@ Project:
 ### End-to-end workflows
 
 ```bash
+# 🤖 AUTOPILOT — no questions asked. Run this inside ANY frontend project:
+backlist auto
+# → auto-detects the project (React/Vue/Next/Svelte…), AST-scans the source,
+#   generates the backend (auto stack), installs deps, starts BOTH servers
+#   and prints a live dashboard:  http://localhost:8000  +  http://localhost:5173
+#   Ctrl+C stops everything.
+
+backlist auto --stack=nestjs        # autopilot with a specific stack
+backlist auto --no-run              # autopilot: generate only (no install/run)
+backlist auto --no-frontend         # skip the frontend dev server
+backlist auto --port=9000           # backend on a custom port
+
 # From zero to deployed in one command
 backlist init                       # backend + Dockerfile + compose + k8s + terraform + CI
 
@@ -110,6 +124,25 @@ backlist cloud eks myapp-cluster && backlist k8s deploy
 backlist monitor up                 # Prometheus + Grafana stack
 backlist monitor status             # scrape-target health
 ```
+
+---
+
+## 🤖 Autopilot — Zero-Prompt Full-System Run
+
+`backlist auto` turns the whole toolchain into a **single hands-free command**. Run it inside any frontend project and it:
+
+1. **Auto-detects the project** — finds the real root (cwd, or `frontend/`, `client/`, `web/`, …)
+2. **Auto-locates frontend source** — framework-aware (`src/`, Next.js `app`/`pages`, Vue, Svelte…) via `project-detector`
+3. **AST-scans** every source dir in parallel — endpoints, models, auth, forms, security
+4. **Auto-picks the stack** — bun → `bun-elysia`, TS → `node-ts-express`, JS → `js-express` (or `--stack=` to override)
+5. **Generates the backend** with zero-config **Prisma + SQLite** (runs instantly, no external DB)
+6. **Installs dependencies** with your detected package manager (npm/bun/pnpm/yarn)
+7. **Creates `.env`**, runs `prisma generate` + `prisma db push`
+8. **Starts the backend** (port 8000) **and the frontend** dev server (real port detected from its output)
+9. **Shows a live dashboard** with both URLs, endpoints, OpenAPI — **ready for you to try**
+10. **Ctrl+C** stops both servers cleanly
+
+No paths to type, no stack questions, no setup steps. One command → full system running.
 
 ---
 

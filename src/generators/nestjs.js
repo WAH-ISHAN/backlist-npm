@@ -139,7 +139,7 @@ export async function generateNestProject(options) {
 
     // ── Step 4: package.json + nest-cli.json ──────────────────────────────────
     const pkgTpl = await fs.readFile(getTemplatePath('nestjs/partials/package.json.ejs'), 'utf-8');
-    const packageJsonContent = JSON.parse(ejs.render(pkgTpl, { projectName }));
+    const packageJsonContent = JSON.parse(ejs.render(pkgTpl, { projectName }, { escape: s => s }));
 
     if (dbType === 'mongoose') {
       packageJsonContent.dependencies['@nestjs/mongoose'] = '^10.0.2';
@@ -264,16 +264,23 @@ export async function generateNestProject(options) {
     console.log(chalk.magenta('  -> [7] Installing dependencies...'));
     const step7 = timer();
 
-    await withRetry(() => execa('npm', ['install'], { cwd: projectDir }), {
-      attempts: 2, baseDelay: 1000, label: 'npm install',
-    });
-
-    console.log(chalk.gray(`     npm install done. ${step7()}`));
+    try {
+      await withRetry(() => execa('npm', ['install'], { cwd: projectDir }), {
+        attempts: 2, baseDelay: 1000, label: 'npm install',
+      });
+      console.log(chalk.gray(`     npm install done. ${step7()}`));
+    } catch (err) {
+      console.log(chalk.yellow(`     ⚠ npm install failed (${err.message.split('\n')[0]}) — retried by autopilot / manual.`));
+    }
 
     if (dbType === 'prisma') {
-      await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
-        attempts: 2, baseDelay: 500, label: 'prisma generate',
-      });
+      try {
+        await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
+          attempts: 2, baseDelay: 500, label: 'prisma generate',
+        });
+      } catch (err) {
+        console.log(chalk.yellow(`     ⚠ prisma generate failed (${err.message.split('\n')[0]}) — retried at runtime.`));
+      }
     }
 
     // ── Step 8: .env.example ───────────────────────────────────────────────────

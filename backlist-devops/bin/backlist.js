@@ -115,6 +115,14 @@ const commands = {
     await runNodeScript('bin/index.js', args);
   },
 
+  // ── Autopilot: zero-prompt full-system run ──────────────────────────
+  async auto(args) {
+    console.log('');
+    log.info('Autopilot engaged — detecting project, generating backend, installing & running everything…');
+    console.log('');
+    await runNodeScript('bin/index.js', ['auto', ...args]);
+  },
+
   // ── QA Testing (Playwright real-browser engine) ─────────────────────
   async qa(args) {
     const mode = args[0] || 'auto';
@@ -348,7 +356,7 @@ ${colors.bright}Monitoring Commands:${colors.reset}
 
     if (args.includes('--gen')) {
       log.info('Phase 1/4 — Generating backend...');
-      await runNodeScript('bin/index.js', []);
+      await runNodeScript('bin/index.js', args.includes('--auto') ? ['auto', '--no-run'] : []);
     }
 
     if (args.includes('--qa')) {
@@ -451,6 +459,8 @@ ${colors.bright}Usage:${colors.reset}
 
 ${colors.bright}Backend & Quality:${colors.reset}
   ${colors.cyan}gen${colors.reset}            Generate backend from frontend (AST, 18+ stacks)
+  ${colors.cyan}auto${colors.reset}           🤖 Autopilot — zero prompts: auto-detect project, generate,
+${colors.reset}                install & run the FULL system (backend + frontend)
   ${colors.cyan}qa${colors.reset}             Run QA: auto | scan | manual | history | post-gen
 
 ${colors.bright}Build & Run:${colors.reset}
@@ -481,6 +491,9 @@ ${colors.bright}Project:${colors.reset}
   ${colors.cyan}help${colors.reset}           Show this help
 
 ${colors.bright}Examples:${colors.reset}
+  backlist auto                        🤖 Auto-detect, generate, install & run everything
+  backlist auto --stack=nestjs         Autopilot with a specific stack
+  backlist auto --no-run               Autopilot: generate only (no install/run)
   backlist gen                         Generate a backend interactively
   backlist qa auto --url=http://localhost:3000
   backlist docker build --tag myapp:v1

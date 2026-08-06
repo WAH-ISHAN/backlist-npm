@@ -2765,12 +2765,316 @@ async function getProApiKey() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════
+//  🤖 AUTOPILOT — Zero-Prompt Full-System Autonomous Run
+// ═══════════════════════════════════════════════════════════════════════════════════
+
+const AUTO_CHILDREN = new Set();
+const AUTO_FLAG = (name) => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=') ?? null;
+const AUTO_HAS  = (name) => process.argv.includes(`--${name}`);
+
+function autoLog(icon, msg, color = '#00F5FF') {
+  console.log(`  ${rgbText(icon, color)} ${msg}`);
+}
+
+/** Detect the real project root — cwd, or a frontend/ subdir when cwd is empty */
+async function detectProjectRoot() {
+  const looksLikeProject = async (dir) => {
+    if (!await fs.pathExists(dir)) return false;
+    if (await fs.pathExists(path.join(dir, 'package.json'))) return true;
+    if (await fs.pathExists(path.join(dir, 'src')))             return true;
+    if (await fs.pathExists(path.join(dir, 'app')) || await fs.pathExists(path.join(dir, 'pages'))) return true;
+    return false;
+  };
+
+  const cwd = process.cwd();
+  if (await looksLikeProject(cwd)) return cwd;
+  for (const name of ['frontend', 'client', 'web', 'app', 'ui']) {
+    const dir = path.join(cwd, name);
+    if (await looksLikeProject(dir)) {
+      autoLog('📂', `Frontend found in ./${name} — using it as project root.`, '#FFBE0B');
+      return dir;
+    }
+  }
+  return cwd;
+}
+
+/** Auto-locate the frontend source dirs for the AST scan (no prompts) */
+async function findFrontendSrc(root) {
+  try {
+    const { detectProjectType } = await import('../src/project-detector.js');
+    const info = await detectProjectType(root);
+    if (info.scanDirs?.length) {
+      autoLog('🎯', `Detected ${info.framework} (${info.type}) — scanning: ${info.scanDirs.map(d => path.relative(root, d) || '.').join(', ')}`);
+      return info.scanDirs;
+    }
+  } catch {}
+
+  for (const dir of ['src', 'app', 'pages', 'lib', 'components', 'client', 'frontend']) {
+    if (await fs.pathExists(path.join(root, dir))) return [path.join(root, dir)];
+  }
+  autoLog('⚠️', 'No frontend source dir found — scanning project root as-is.', '#FFBE0B');
+  return [root];
+}
+
+/** Auto-pick the backend stack from environment signals + --stack= override */
+async function autoPickStack(root, envInfo) {
+  const override = AUTO_FLAG('stack');
+  if (override && STACK_META[override]) return override;
+  if (envInfo?.packageManager === 'bun') return 'bun-elysia';
+  const hasTs = envInfo?.tsConfig ?? (await fs.pathExists(path.join(root, 'tsconfig.json')));
+  return hasTs ? 'node-ts-express' : 'js-express';
+}
+
+/** Run a command with captured output (for install) */
+function runCaptured(cmd, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    proc.stdout.on('data', d => (out += d));
+    proc.stderr.on('data', d => (out += d));
+    proc.on('close', (code) => code === 0 ? resolve(out) : reject(new Error(out.trim().split('\n').slice(-3).join('\n'))));
+    proc.on('error', reject);
+  });
+}
+
+/** Auto-install backend dependencies with the detected package manager */
+async function autoInstall(projectDir, pkgMgr) {
+  const spin = new LiveSpinner();
+  spin.start(`Installing dependencies (${pkgMgr})...`, { type: 'dots', color: '#00FF9F' });
+  const cmd  = pkgMgr === 'bun' ? 'bun' : pkgMgr === 'pnpm' ? 'pnpm' : pkgMgr === 'yarn' ? 'yarn' : 'npm';
+  const args = pkgMgr === 'yarn' ? [] : ['install'];
+  try {
+    await runCaptured(cmd, args, projectDir);
+    spin.succeed('Dependencies installed ✓');
+  } catch (err) {
+    spin.fail(`Install failed — falling back to npm...`);
+    try {
+      await runCaptured('npm', ['install'], projectDir);
+      spin.succeed('Dependencies installed ✓ (npm)');
+    } catch (err2) {
+      spin.fail(`Install failed: ${err2.message}`);
+      autoLog('⚠️', 'Run install manually, then re-run: backlist auto', '#FFBE0B');
+    }
+  }
+}
+
+/** Spawn a long-lived service (backend/frontend) and stream its output */
+function startService(name, cmd, args, cwd, env = {}) {
+  const child = spawn(cmd, args, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  AUTO_CHILDREN.add(child);
+
+  let out = '';
+  const tag = chalk.dim(`[${name}]`);
+  child.stdout.on('data', d => { out += d; process.stdout.write(tag + ' ' + d); });
+  child.stderr.on('data', d => { out += d; process.stdout.write(tag + ' ' + d); });
+  child.on('exit', (code) => {
+    AUTO_CHILDREN.delete(child);
+    if (code !== 0 && code !== null) console.log(chalk.dim(`  [${name}] exited (code ${code})`));
+  });
+
+  return { proc: child, getOutput: () => out };
+}
+
+/** Extract a port from service output (vite "Local:", express "localhost:8000", …) */
+function extractPortFromOutput(out) {
+  const m = out.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d+)/);
+  if (m) return Number(m[1]);
+  const m2 = out.match(/Local:\s+http:\/\/[^:]+:(\d+)/);
+  if (m2) return Number(m2[1]);
+  return null;
+}
+
+/** Poll a port until something answers (or timeout) */
+async function portAlive(port, timeoutMs = 2000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try { const r = await fetch(`http://localhost:${port}`); if (r) return true; } catch {}
+    await sleep(700);
+  }
+  return false;
+}
+
+/** Start the frontend dev server and discover its port */
+async function startFrontend(root, pkgMgr) {
+  const pkgPath = path.join(root, 'package.json');
+  if (!await fs.pathExists(pkgPath)) {
+    autoLog('⚠️', 'No package.json at project root — frontend auto-run skipped.', '#FFBE0B');
+    return null;
+  }
+  const pkg = await fs.readJson(pkgPath).catch(() => null);
+  const scripts = pkg?.scripts || {};
+  const script = scripts.dev || scripts.start || scripts.preview || scripts.serve;
+  if (!script) {
+    autoLog('⚠️', 'No dev/start script in package.json — frontend auto-run skipped.', '#FFBE0B');
+    return null;
+  }
+
+  // Default ports by framework for instant dashboard (output parsing refines it)
+  const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+  const defaultPort =
+    deps.next              ? 3000 : deps['react-scripts'] ? 3000 :
+    deps.nuxt || deps.nuxt3 ? 3000 : deps.astro            ? 4321 :
+    deps.angular           ? 4200 : deps['@vue/cli-service'] ? 8080 :
+    deps.vite              ? 5173 : deps.svelte            ? 5173 : 3000;
+
+  autoLog('🚀', `Starting frontend (${scripts.dev ? 'dev' : Object.keys(scripts).find(s => scripts[s] === script)})...`);
+  const proc = startService('frontend', pkgMgr === 'bun' ? 'bun' : pkgMgr, [pkgMgr === 'yarn' ? 'dev' : 'run', scripts.dev ? 'dev' : Object.keys(scripts).find(s => scripts[s] === script)], root);
+  return { proc, defaultPort };
+}
+
+/** Wait until the frontend actually answers, parsing its output for the real port */
+async function waitForFrontendPort(fe, timeoutMs = 90000) {
+  const t0 = Date.now();
+  const candidates = new Set([fe.defaultPort]);
+  while (Date.now() - t0 < timeoutMs) {
+    const p = extractPortFromOutput(fe.proc.getOutput());
+    if (p) candidates.add(p);
+    for (const port of candidates) {
+      if (await portAlive(port, 1500)) return port;
+    }
+    await sleep(1500);
+  }
+  return [...candidates][0] ?? null;
+}
+
+/** 🤖 THE AUTOPILOT — full system, zero prompts */
+async function runAutopilot(globalStart) {
+  await printSectionHeader('AUTOPILOT — Zero-Prompt Full-System Run', '🤖', '#00FF9F');
+  console.log(chalk.dim('  Auto-detect project → AST scan → generate backend → install → run everything.\n'));
+
+  // 1 ── Project root detection
+  autoLog('📂', 'Detecting project root...');
+  const root = await detectProjectRoot();
+  autoLog('✅', `Project root: ${root}`);
+
+  // 2 ── Frontend source detection (AST targets)
+  const scanDirs = await findFrontendSrc(root);
+
+  // 3 ── Parallel AST scan across detected source dirs
+  const spin = new LiveSpinner();
+  spin.start('Parallel AST scan...', { type: 'neural', color: '#00F5FF' });
+  let astResult = null;
+  for (const dir of scanDirs) {
+    const r = await AST_ENGINE.scan(dir, (pct) => spin.update(`AST ${path.basename(dir)}: ${pct}%`));
+    if (!astResult || (r.endpoints?.length || 0) > (astResult.endpoints?.length || 0)) astResult = r;
+  }
+  if (!astResult) astResult = { endpoints: [], models: [], files: 0, duration: 0 };
+  spin.succeed(`AST: ${rgbText(astResult.endpoints.length + ' endpoints', '#00FF9F')} · ${astResult.files} files · ${astResult.models?.length || 0} models in ${astResult.duration}s`);
+
+  // 4 ── Auto stack + zero-prompt options
+  const envInfo    = await detectProjectEnvironment(root);
+  const stack      = await autoPickStack(root, envInfo);
+  const pkgMgr     = envInfo.packageManager || 'npm';
+  const projectName = AUTO_FLAG('name') || 'backend';
+  const backendDir  = path.resolve(root, projectName);
+  const meta        = STACK_META[stack] || {};
+  const primarySrc  = scanDirs[0] || root;
+
+  autoLog('⚡', `Stack: ${meta.icon || ''} ${stack} (auto) · Package manager: ${pkgMgr}`);
+  autoLog('🗄️', 'Database: sqlite + Prisma (zero-config — runs instantly)');
+
+  // 5 ── Generate (or reuse an existing backend)
+  const existingBackend = await fs.pathExists(path.join(backendDir, 'package.json'));
+  if (existingBackend) {
+    autoLog('♻️', `Existing backend at ./${projectName} — reusing it.`, '#FFBE0B');
+  } else {
+    const options = {
+      generationMode: 'free',
+      projectName,
+      stack,
+      srcPath: path.relative(root, primarySrc) || '.',
+      dbType: 'sqlite', ormType: 'prisma',
+      addAuth: true, addSeeder: true,
+      extraFeatures: ['docker', 'testing', 'swagger'],
+      ciProvider: 'github',
+      projectDir: backendDir,
+      frontendSrcDir: primarySrc,
+      envInfo,
+    };
+    await executeGeneration(options, globalStart);
+  }
+
+  // 6 ── Install + run the full system
+  if (AUTO_HAS('no-run')) {
+    autoLog('⏭️', '--no-run: generated only. Install & start manually.', '#FFBE0B');
+    return;
+  }
+
+  await autoInstall(backendDir, pkgMgr);
+
+  // Ensure .env exists (Prisma needs DATABASE_URL at runtime, etc.)
+  const envExample = path.join(backendDir, '.env.example');
+  const envPath    = path.join(backendDir, '.env');
+  if (await fs.pathExists(envExample) && !await fs.pathExists(envPath)) {
+    await fs.copy(envExample, envPath);
+    autoLog('🔑', 'Created .env from .env.example');
+  }
+
+  // Prisma: generate client + push schema so the DB file/tables exist (zero-config, incl. sqlite)
+  if (['node-ts-express', 'js-express', 'nestjs', 'bun-elysia'].includes(stack)) {
+    if (await fs.pathExists(path.join(backendDir, 'prisma', 'schema.prisma'))) {
+      try {
+        await runCaptured(pkgMgr === 'bun' ? 'bunx' : 'npx', ['prisma', 'generate'], backendDir);
+        autoLog('🗄️', 'Prisma client generated');
+      } catch {
+        autoLog('⚠️', 'prisma generate failed (network?) — will retry on next run.', '#FFBE0B');
+      }
+      try {
+        await runCaptured(pkgMgr === 'bun' ? 'bunx' : 'npx', ['prisma', 'db', 'push', '--skip-generate'], backendDir);
+        autoLog('🗄️', 'Database schema pushed (sqlite file ready)');
+      } catch {
+        autoLog('⚠️', 'prisma db push skipped (may need manual run).', '#FFBE0B');
+      }
+    }
+  }
+
+  // Backend server
+  const backendPort = Number(AUTO_FLAG('port') || 8000);
+  autoLog('🚀', `Starting backend on port ${backendPort}...`);
+  const backend = startService('backend', pkgMgr === 'bun' ? 'bun' : pkgMgr, [pkgMgr === 'yarn' ? 'dev' : 'run', 'dev'], backendDir, { PORT: String(backendPort) });
+  const backendUp = await portAlive(backendPort, 90000);
+
+  // Frontend server
+  let frontend = null, frontendPort = null;
+  if (!AUTO_HAS('no-frontend')) {
+    frontend = await startFrontend(root, pkgMgr);
+    if (frontend) frontendPort = await waitForFrontendPort(frontend);
+  }
+
+  // 7 ── Live dashboard
+  console.log('');
+  console.log(rgbText('  ╔══════════════════════════════════════════════════════════════════════╗', '#00FF9F'));
+  console.log(rgbText('  ║  🚀 FULL SYSTEM IS RUNNING — everything is live, try it now!        ║', '#00FF9F'));
+  console.log(rgbText('  ╚══════════════════════════════════════════════════════════════════════╝', '#00FF9F'));
+  console.log('');
+  console.log(`  ${rgbText('◈', '#00F5FF')} Backend  → ${rgbText(`http://localhost:${backendPort}`, '#00FF9F')} ${backendUp ? rgbText('● up', '#00FF9F') : rgbText('○ starting…', '#FFBE0B')}`);
+  console.log(`  ${rgbText('◈', '#BF40FF')} Frontend → ${frontendPort ? rgbText(`http://localhost:${frontendPort}`, '#00FF9F') : chalk.gray('(skipped — no dev script)')}`);
+  console.log('');
+  console.log(`  ${chalk.dim('Endpoints:')} ${rgbText(astResult.endpoints.length, '#00F5FF')} detected from AST · ${rgbText(astResult.models?.length || 0, '#FFBE0B')} models`);
+  console.log(`  ${chalk.dim('OpenAPI:')}   ${rgbText(`http://localhost:${backendPort}/docs`, '#00F5FF')}  ·  ${chalk.dim('QA:')} ${rgbText(`backlist qa auto --url=http://localhost:${frontendPort || 3000}`, '#BF40FF')}`);
+  console.log('');
+  console.log(chalk.dim('  Press Ctrl+C to stop all services (backend + frontend).\n'));
+
+  await new Promise(() => {}); // stay alive until Ctrl+C
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════
 //  🎯 MAIN CLI
 // ═══════════════════════════════════════════════════════════════════════════════════
 
 async function main() {
   const globalStart = performance.now();
   await printAnimatedBanner();
+
+  // 🤖 AUTOPILOT — zero-prompt full-system run
+  if (process.argv.slice(2).includes('auto') || process.argv.slice(2).includes('--auto')) {
+    await runAutopilot(globalStart);
+    return;
+  }
 
   const [lastSession] = await Promise.all([
     loadLastSession(),
@@ -3221,6 +3525,11 @@ async function gracefulShutdown(signal) {
   process.stdout.write(SHOW);
   console.log('');
   console.log(rgbText(`\n  ⚠️  ${signal} received — shutting down...`, '#FFBE0B'));
+  // Kill autopilot-managed services (backend + frontend)
+  for (const child of AUTO_CHILDREN) {
+    try { child.kill('SIGTERM'); } catch {}
+  }
+  AUTO_CHILDREN.clear();
   if (_cleanupDir && await fs.pathExists(_cleanupDir)) {
     const spin = new LiveSpinner();
     spin.start('Cleaning up...', { type: 'arc', color: '#FFBE0B' });

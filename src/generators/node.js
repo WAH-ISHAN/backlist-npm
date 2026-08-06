@@ -395,17 +395,24 @@ export async function generateNodeProject(options) {
     console.log(chalk.magenta("  -> [8/11] Installing dependencies..."));
     const step8 = timer();
 
-    await withRetry(() => execa("npm", ["install"], { cwd: projectDir }), {
-      attempts: 2, baseDelay: 1000, label: "npm install",
-    });
-
-    console.log(chalk.gray(`     npm install done. ${step8()}`));
+    try {
+      await withRetry(() => execa("npm", ["install"], { cwd: projectDir }), {
+        attempts: 2, baseDelay: 1000, label: "npm install",
+      });
+      console.log(chalk.gray(`     npm install done. ${step8()}`));
+    } catch (err) {
+      console.log(chalk.yellow(`     ⚠ npm install failed (${err.message.split('\n')[0]}) — retried by autopilot / manual.`));
+    }
 
     if (dbType === "prisma") {
       console.log(chalk.blue("  -> Running `prisma generate`..."));
-      await withRetry(() => execa("npx", ["prisma", "generate"], { cwd: projectDir }), {
-        attempts: 2, baseDelay: 500, label: "prisma generate",
-      });
+      try {
+        await withRetry(() => execa("npx", ["prisma", "generate"], { cwd: projectDir }), {
+          attempts: 2, baseDelay: 500, label: "prisma generate",
+        });
+      } catch (err) {
+        console.log(chalk.yellow(`     ⚠ prisma generate failed (${err.message.split('\n')[0]}) — retried at runtime.`));
+      }
     }
 
     // ── Step 9: .env.example ───────────────────────────────────────────────────

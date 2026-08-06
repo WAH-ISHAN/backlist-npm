@@ -1,6 +1,6 @@
 import { Router } from 'express';
-<% endpoints.forEach(ep => { %>
-import { <%= ep.controllerName %>Controller } from '../controllers/<%= ep.controllerName %>.controller.js';
+<% const ctrlNames = [...new Set(endpoints.map(ep => ep.controllerName))]; ctrlNames.forEach(c => { %>
+import { <%= c %>Controller } from '../controllers/<%= c %>.controller.js';
 <% }); %>
 
 const router = Router();
