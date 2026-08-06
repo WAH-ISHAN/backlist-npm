@@ -1,7 +1,7 @@
 {
   "name": "create-backlist",
-  "version": "11.0.0",
-  "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI with Live QA + Integrated DevOps.",
+  "version": "12.0.0",
+  "description": "All-in-One Multi-Platform CLI — Backend Generation · QA Testing · Docker · Kubernetes · Helm · Terraform · CI/CD · Multi-Cloud · Monitoring",
   "type": "module",
   "bin": {
     "create-backlist": "bin/index.js",
@@ -31,12 +31,24 @@
     "qa:post-gen" : "node bin/qa.js --post-gen",
     "qa:ci"       : "QA_CI=1 node bin/qa.js auto",
     
+    "backlist"      : "node backlist-devops/bin/backlist.js",
+    "backlist:help" : "node backlist-devops/bin/backlist.js help",
+    "backlist:gen"  : "node backlist-devops/bin/backlist.js gen",
+    "backlist:qa"   : "node backlist-devops/bin/backlist.js qa auto --url=http://localhost:3000",
+    "backlist:doctor": "node backlist-devops/bin/backlist.js doctor",
+    "backlist:deploy": "node backlist-devops/bin/backlist.js deploy",
+    "backlist:pipeline": "node backlist-devops/bin/backlist.js pipeline",
+    
     "devops"      : "node backlist-devops/bin/devops.js",
-    "backlist"    : "node backlist-devops/bin/backlist.js",
+    "backlist-devops" : "node backlist-devops/bin/devops.js",
     "devops:init" : "node backlist-devops/bin/devops.js init",
     "devops:build": "node backlist-devops/bin/devops.js build",
     "devops:deploy": "node backlist-devops/bin/devops.js deploy",
-    "devops:infra": "node backlist-devops/bin/devops.js infra"
+    "devops:infra": "node backlist-devops/bin/devops.js infra",
+    "devops:helm" : "node backlist-devops/bin/devops.js helm",
+    "devops:cloud": "node backlist-devops/bin/devops.js cloud status",
+    "devops:monitor": "node backlist-devops/bin/devops.js monitor",
+    "devops:pipeline": "node backlist-devops/bin/devops.js pipeline"
   },
   "author": "W.A.H.ISHAN",
   "license": "MIT",

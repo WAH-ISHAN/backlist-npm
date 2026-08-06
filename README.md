@@ -1,55 +1,121 @@
-
-# 🚀 Create Backlist CLI
+# 🚀 Backlist — All-in-One Multi-Platform CLI
 
 [![NPM Version](https://img.shields.io/npm/v/create-backlist.svg?style=flat-square&color=blue)](https://www.npmjs.com/package/create-backlist)
 [![Downloads](https://img.shields.io/npm/dt/create-backlist.svg?style=flat-square&color=green)](https://www.npmjs.com/package/create-backlist)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 [![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square)](https://github.com/WAH-ISHAN/create-backlist/graphs/commit-activity)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=flat-square)](#)
 
-> **The World's First AST-Powered Polyglot Backend Generator.**
+> **ONE tool. The entire software lifecycle: Backend Generation → QA → Docker → Kubernetes → Helm → Terraform → CI/CD → Multi-Cloud → Monitoring.**
 
-**`create-backlist`** is an intelligent CLI tool that **Reverse Engineers** your frontend source code to automatically generate production-ready backends.
-
-Unlike traditional scaffolders that rely on static templates, it uses **Abstract Syntax Tree (AST) Analysis** to deep-scan your code (React, Vue, etc.), understand your API intent, and generate a custom backend in **Node.js, Python, Java, or C#** with full **Docker support**.
+`backlist` merges the **create-backlist** engine (AST-powered polyglot backend generation + real-browser QA) with a full **DevOps command center** (Docker, Kubernetes, Helm, Terraform, CI/CD, multi-cloud, monitoring) into a single cross-platform CLI that runs on **Windows, macOS, and Linux** with zero configuration.
 
 ---
 
-## 🧠 The Core Technology (AST Analysis)
+## 📊 Why One Tool? — Feature Comparison
 
-Why is this tool unique? It doesn't just "read" text; it "understands" structure.
+| Feature               | create-backlist | DevOps CLI | **backlist (All-in-One)** |
+| --------------------- | :-------------: | :--------: | :-----------------------: |
+| Backend Generation    | ✅              | ❌         | ✅                        |
+| Docker Build          | ✅              | ✅         | ✅                        |
+| Kubernetes Deploy     | ❌              | ✅         | ✅                        |
+| Helm Charts           | ❌              | ✅         | ✅                        |
+| Terraform IaC         | ❌              | ✅         | ✅                        |
+| CI/CD Pipeline        | ✅              | ✅         | ✅                        |
+| Multi-Cloud           | ❌              | ✅         | ✅                        |
+| Monitoring            | ❌              | ✅         | ✅                        |
+| QA Testing            | ✅              | ❌         | ✅                        |
 
-We use an **Abstract Syntax Tree (AST)** engine to break down your frontend code into its fundamental components. This allows us to ignore comments, spacing, and formatting, focusing purely on the logic.
+**Before:** two separate tools — `create-backlist` for generation & QA, a DevOps CLI for deployment. Context-switching, duplicated configs, disjointed workflows.
 
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#007ACC', 'edgeLabelBackground':'#ffffff', 'tertiaryColor': '#f4f4f4'}}}%%
-graph TD
-    subgraph Frontend Source
-        Code["fetch('/api/users', { method: 'POST' })"]
-    end
-    
-    Code -->|Parser| AST[AST Node: CallExpression]
-    
-    subgraph AST Logic Engine
-        AST -->|Detect| Type[Callee: fetch]
-        AST -->|Extract| Arg1[Arg 0: '/api/users']
-        AST -->|Extract| Arg2[Prop: method = 'POST']
-    end
+**After:** one binary, one workflow, one config — `backlist gen` → `backlist qa` → `backlist docker build` → `backlist k8s deploy` → `backlist monitor up`. Every stage of shipping software in a single command tree.
 
-    subgraph Backend Generation
-        Arg1 & Arg2 -->|Map to| Route["Route: POST /api/users"]
-        Route -->|Generate| Controller["Controller: createUser()"]
-    end
-    
-    style AST fill:#ffcc00,color:black
-    style Route fill:#00cc66,color:white
+---
 
+## ⚡ Quick Start
+
+```bash
+# Install once — works on Windows, macOS, Linux
+npm install -g create-backlist
+
+# The whole lifecycle from one CLI
+backlist gen                  # 1. Generate backend from frontend (AST, 18+ stacks)
+backlist qa auto --url=http://localhost:3000   # 2. Real-browser QA
+backlist docker build --tag myapp:v1           # 3. Build the image
+backlist k8s deploy --namespace staging        # 4. Deploy to Kubernetes
+backlist monitor up                            # 5. Watch it in production
+```
+
+Or run it inside any project without global install:
+
+```bash
+npx create-backlist@latest
 ```
 
 ---
 
-## 🏗️ System Architecture
+## 🗂️ Command Reference
 
-Our **3-Stage Compilation Process** ensures that one frontend codebase can generate backends in multiple languages.
+```
+backlist <command> [options]
+
+Backend & Quality:
+  gen            Generate backend from frontend (AST, 18+ stacks)
+  qa             Run QA: auto | scan | manual | history | post-gen
+
+Build & Run:
+  docker         Docker: build | up | down | ps | logs | clean | push
+  dev            Start local dev environment
+
+Deploy:
+  k8s            Kubernetes: deploy | rollback | scale | status | logs | top
+  helm           Helm: create | install | upgrade | list | package | template
+  deploy         Full deploy workflow [--k8s|--helm|--compose] [--qa] [--production]
+  rollback       Roll back the last deployment
+
+Infrastructure:
+  tf             Terraform IaC: init | plan | apply | destroy (alias: terraform, infra)
+
+CI/CD & Automation:
+  ci             Pipelines: init | run | deploy | status
+  pipeline       Full pipeline: [--gen] [--qa] → test → build → deploy
+
+Cloud & Observability:
+  cloud          Multi-cloud: status | aws | azure | gcp | eks | aks | gke | login
+  monitor        Observability: init | up | down | status | logs
+
+Project:
+  init           Scaffold backend + full DevOps setup
+  doctor         Check environment toolchain
+  version        Show version information
+  help           Show this help
+```
+
+### End-to-end workflows
+
+```bash
+# From zero to deployed in one command
+backlist init                       # backend + Dockerfile + compose + k8s + terraform + CI
+
+# Ship with a QA gate
+backlist deploy --k8s --qa --url=http://localhost:3000
+
+# Full pipeline (generate → QA → test → build → deploy)
+backlist pipeline --gen --qa
+
+# One-shot cloud cluster + deploy
+backlist cloud eks myapp-cluster && backlist k8s deploy
+
+# Observability in production
+backlist monitor up                 # Prometheus + Grafana stack
+backlist monitor status             # scrape-target health
+```
+
+---
+
+## 🧠 Engine 1: AST-Powered Backend Generation (create-backlist)
+
+The generator **Reverse Engineers** your frontend source code using an **Abstract Syntax Tree (AST) engine** — it doesn't just "read" text, it "understands" structure. It deep-scans React/Vue/vanilla code, extracts API intent, and generates a production-ready backend in **18+ stacks**: Node.js (Express/TS), NestJS, Bun+Elysia, Python (FastAPI/Django), Java Spring, Kotlin Ktor, Go (Fiber/Gin), Rust (Actix/Axum), C# (.NET 8), Deno Oak, PHP Laravel, Elixir Phoenix, and more.
 
 ```mermaid
 graph LR
@@ -66,138 +132,139 @@ graph LR
         C -->|Transpiles| G["C# (.NET Core)"]
     end
     style C fill:#ff9900,stroke:#333,stroke-width:2px,color:white
-
 ```
 
-1. **Stage 1 (Analysis):** The engine scans source files (prioritizing active editor context) to build an AST.
-2. **Stage 2 (Abstraction):** Extracted logic is converted into a universal **JSON Intermediate Representation (IR)**. This acts as a "Bridge" between languages.
-3. **Stage 3 (Generation):** Language-specific compilers read the JSON IR and write production-ready code.
+1. **Stage 1 (Analysis):** scans source files (prioritizing active editor context) to build an AST.
+2. **Stage 2 (Abstraction):** extracted logic converts to a universal **JSON IR** — a language-agnostic "bridge".
+3. **Stage 3 (Generation):** language-specific compilers write production-ready code (controllers, routes, models, Prisma schemas, Swagger, Dockerfile, docker-compose).
+
+It also auto-generates: database schemas, JWT auth, API contracts (OpenAPI/Swagger), unit/API/E2E tests, and CI/CD workflows.
 
 ---
 
-## ⚡ Real-World Example
+## 🧪 Engine 2: Real-Browser QA (backlist-qa)
 
-See how `create-backlist` transforms your code instantly.
+Enterprise QA driven by **Playwright real browsers** — zero fake data:
 
-### 1️⃣ Input (Your Frontend Code)
+- **Auto scan** — crawls routes, discovers APIs, tests real interactions
+- **Security** — XSS/CSRF headers, secrets exposure, auth flows
+- **Performance** — bundle, runtime, network-waterfall analysis
+- **Accessibility** — axe-core WCAG checks
+- **SEO & API** — metadata, sitemap, endpoint contracts
+- **Continuous mode** — re-runs every 60s (watch/CI)
+- **HTML + JSON reports** with AI-classified bug severity
 
-Imagine you have this simple API call in your React component:
-
-```javascript
-// user-profile.jsx
-axios.post('/api/v1/users', { name: "Ishan", role: "Admin" });
-
+```bash
+backlist qa auto --url=http://localhost:3000          # full suite
+backlist qa scan --url=http://localhost:3000          # quick scan
+backlist qa manual                                    # pick scan types
+backlist qa history                                   # past runs
+backlist qa post-gen                                  # validate a generated backend
 ```
-
-### 2️⃣ Output (Generated Backend)
-
-Running `npx create-backlist` automatically detects the route and body, generating:
-
-```typescript
-// Generated Controller (Node.js/Express)
-import { Request, Response } from 'express';
-
-export const createUsers = async (req: Request, res: Response) => {
-    try {
-        // Logic for POST /api/v1/users
-        const { name, role } = req.body; 
-        res.status(201).json({ message: "Resource created successfully" });
-    } catch (error) {
-        res.status(500).json({ error: "Internal Server Error" });
-    }
-};
-
-```
-
-*It also automatically updates `routes.ts` and creates a `Dockerfile`!*
 
 ---
 
-## ✨ Key Features & Innovation
+## 🛠️ Engine 3: DevOps Command Center
 
-| Feature | Description |
-| --- | --- |
-| **🤖 AST-Powered Engine** | Uses advanced static analysis to detect endpoints dynamically. Superior to Regex because it understands code structure. |
-| **🌐 Polyglot Support** | **One Tool, Four Stacks.** ✅ Node.js (Production Ready), 🚀 Python, Java, C# (Beta Support) |
-| **🐳 Auto-Dockerization** | Instantly generates optimized `Dockerfile` and `docker-compose.yml` for zero-config deployment. |
-| **🧠 Active Context Analysis** | Smartly prioritizes scanning the file currently open in your VS Code editor to capture complex endpoints missed by global scans. |
-| **⚡ Zero-Config Boilerplate** | No manual setup. It scaffolds folders, installs dependencies (`package.json`, `pom.xml`, `requirements.txt`), and starts the server. |
+| Capability | Commands | Underlying tools |
+| --- | --- | --- |
+| **Docker** | `backlist docker build/up/down/ps/logs/clean` | docker, docker compose |
+| **Kubernetes** | `backlist k8s deploy/rollback/scale/status/logs/top` | kubectl |
+| **Helm** | `backlist helm create/install/upgrade/list/package/template` | helm |
+| **Terraform** | `backlist tf init/plan/apply/destroy` | terraform |
+| **CI/CD** | `backlist ci init/run/deploy/status` | GitHub Actions, GitLab CI |
+| **Multi-Cloud** | `backlist cloud status/login/aws/azure/gcp/eks/aks/gke` | aws, az, gcloud, eksctl |
+| **Monitoring** | `backlist monitor init/up/down/status/logs` | Prometheus + Grafana |
+
+One command scaffolds the entire DevOps footprint for a project:
+
+```bash
+backlist devops init
+# → devops.yml · Dockerfile · docker-compose.yml · kubernetes/base/*
+# → charts/ · terraform/main.tf · .github/workflows/deploy.yml
+```
+
+### Multi-Cloud
+
+```bash
+backlist cloud status                          # CLIs + identities + k8s context
+backlist cloud login aws                       # aws sso login
+backlist cloud eks myapp-cluster               # create AWS EKS cluster
+backlist cloud aks myapp-cluster               # create Azure AKS cluster
+backlist cloud gke myapp-cluster               # create Google GKE cluster
+```
+
+### Monitoring
+
+```bash
+backlist monitor up        # Prometheus :9090 · Grafana :3001 · node-exporter · cAdvisor
+backlist monitor status    # container health + scrape targets
+backlist monitor logs      # stream observability logs
+```
+
+---
+
+## 🔧 Architecture
+
+```
+┌───────────────────────────────────────────────────────────────┐
+│                     backlist (one binary)                     │
+├───────────────────────────────────────────────────────────────┤
+│  gen (create-backlist) │ qa (Playwright) │ devops engine      │
+├───────────────────────────────────────────────────────────────┤
+│  docker │ k8s │ helm │ terraform │ ci │ cloud │ monitor       │
+├───────────────────────────────────────────────────────────────┤
+│  Cross-platform runner (Node ≥ 18) · Go binary when available │
+└───────────────────────────────────────────────────────────────┘
+```
+
+- **Cross-platform by default:** built-in Node.js engine works on Windows/macOS/Linux with no native dependencies.
+- **Native acceleration:** if the compiled Go DevOps binary is present (`bin/devops`), it is used automatically — no action needed.
+- **Graceful degradation:** missing tools (kubectl, terraform, cloud CLIs…) are detected by `backlist doctor` and never block the rest of the workflow.
 
 ---
 
 ## 📦 Installation & Usage
 
-No global installation needed. Just run this command inside your existing frontend project's root:
-
 ```bash
-npx create-backlist@latest
+# Global install (recommended)
+npm install -g create-backlist
 
+# The four binaries provided
+backlist         # the All-in-One CLI
+devops           # DevOps engine directly
+create-backlist  # backend generator directly
+backlist-qa      # QA engine directly
+
+# Or via npx (no install)
+npx create-backlist@latest
 ```
 
-### 🚀 Interactive Walkthrough
-
-The CLI will guide you through **3 Simple Steps**:
-
-1. **Select Stack:** Choose between Node.js, Python, Java, or C#.
-2. **Name Backend:** Choose a folder name (e.g., `my-server`).
-3. **Locate Source:** Point to your frontend folder (e.g., `src`).
+Requires **Node.js ≥ 18**. Optional tools (auto-detected): Docker, kubectl, helm, terraform, gh, aws/az/gcloud.
 
 ---
 
-## 💡 Technical Comparison: Why AST?
+## 🗺️ Roadmap
 
-Why did we choose Abstract Syntax Trees over simple Text Search (Regex)?
-
-| Method | Can Read Comments? | Understands Variables? | Accuracy |
-| --- | --- | --- | --- |
-| **Regex (Others)** | ❌ No (Might detect commented code) | ❌ No | Low |
-| **AST (Us)** | ✅ Yes (Ignores comments) | ✅ Yes (Trace variable values) | **High** |
-
----
-
-## 🗺️ Roadmap & Research Goals
-
-This tool is an ongoing research project aimed at automating software infrastructure.
-
-* [x] **Phase 1: Core Engine** (AST Parsing & Node.js Support) - *Completed*
-* [x] **Phase 2: Polyglot Architecture** (Python, Java, C# Support & Docker) - *Completed*
-* [ ] **Phase 3: Intelligent Data Modeling** (Auto-generate Prisma/TypeORM schemas from request bodies)
-* [ ] **Phase 4: Security Automation** (Auto-generate JWT auth and basic security headers)
+- [x] **Phase 1: Core Engine** — AST parsing & Node.js support
+- [x] **Phase 2: Polyglot Architecture** — Python, Java, C#, Go, Rust + Docker
+- [x] **Phase 3: All-in-One Integration** — QA + DevOps (K8s/Helm/Terraform/CI/CD/Cloud/Monitor) in one CLI
+- [ ] **Phase 4: Intelligent Data Modeling** — auto-generate Prisma/TypeORM schemas from request bodies
+- [ ] **Phase 5: Security Automation** — auto-generate JWT auth and security headers
+- [ ] **Phase 6: Team Edition** — shared config, org-wide pipelines, SLO dashboards
 
 ---
 
 ## 🤝 Contributing & Feedback
 
-This is an open-source project built for the developer community. We welcome contributions!
+Open-source and built for the developer community!
 
 * Found a bug? [Open an Issue](https://github.com/WAH-ISHAN/create-backlist/issues).
-* Want to contribute? [Submit a Pull Request](https://www.google.com/search?q=https://github.com/WAH-ISHAN/create-backlist/pulls).
+* Want to contribute? [Submit a Pull Request](https://github.com/WAH-ISHAN/create-backlist/pulls).
+* Standalone modules: [devops/](devops/) (Go engine) · [backlist-devops/](backlist-devops/) (Node engine + unified CLI)
 
 Give us a ⭐ on GitHub if this saved you time!
 
 ---
 
 *Built with ❤️ for builders by [W.A.H. ISHAN](https://github.com/WAH-ISHAN).*
-
----
-
-## 🛠️ DevOps CLI - All-in-One DevOps Command Center
-
-Looking for a unified DevOps CLI that combines Docker, Kubernetes, CI/CD, and cloud operations? Check out our new **[DevOps CLI](devops/)** module!
-
-### Features
-- **Docker & Compose**: Build, run, and manage containers
-- **Kubernetes**: Deploy, scale, rollback with kubectl
-- **Helm**: Chart management
-- **Terraform**: Infrastructure as Code
-- **CI/CD**: GitHub Actions, GitLab CI, Jenkins
-- **Cloud**: AWS, Azure, GCP support
-
-### Quick Start
-```bash
-cd devops
-make build
-./bin/devops --help
-```
-
-See **[devops/README.md](devops/README.md)** for full documentation.

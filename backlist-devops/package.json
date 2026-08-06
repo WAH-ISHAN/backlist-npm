@@ -1,7 +1,7 @@
 {
   "name": "backlist-devops",
-  "version": "1.0.0",
-  "description": "DevOps CLI integration for create-backlist - Docker, Kubernetes, Helm, Terraform, and CI/CD in one tool",
+  "version": "2.0.0",
+  "description": "All-in-One DevOps engine for backlist — Docker, Kubernetes, Helm, Terraform, CI/CD, Multi-Cloud, Monitoring, QA, and Backend Generation in one tool",
   "type": "module",
   "main": "index.js",
   "bin": {

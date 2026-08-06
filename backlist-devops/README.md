@@ -130,9 +130,34 @@ devops --help
 | `devops exec` | Execute command in container |
 | `devops shell` | Shell into container |
 | `devops clean` | Clean up resources |
+| `devops helm` | Helm charts: create/install/upgrade/list/package |
 | `devops infra` | Terraform operations |
 | `devops ci` | CI/CD operations |
+| `devops pipeline` | Full pipeline: test → build → deploy |
+| `devops cloud` | Multi-cloud: status/aws/azure/gcp/eks/aks/gke |
+| `devops monitor` | Observability: init/up/down/status/logs |
 | `devops plugin` | Plugin management |
+
+## Unified CLI (backlist)
+
+`backlist` is the **All-in-One entry point** — backend generation, QA, and the entire DevOps engine behind a single command tree:
+
+| Command | Description |
+|---------|-------------|
+| `backlist gen` | Generate backend from frontend (AST, 18+ stacks) |
+| `backlist qa` | Real-browser QA: auto/scan/manual/history/post-gen |
+| `backlist docker` | Docker: build/up/down/ps/logs/clean |
+| `backlist k8s` | Kubernetes: deploy/rollback/scale/status/logs/top |
+| `backlist helm` | Helm: create/install/upgrade/list/package/template |
+| `backlist tf` | Terraform: init/plan/apply/destroy (alias: terraform, infra) |
+| `backlist ci` | CI/CD: init/run/deploy/status |
+| `backlist cloud` | Multi-cloud: status/login/aws/azure/gcp/eks/aks/gke |
+| `backlist monitor` | Prometheus + Grafana: init/up/down/status/logs |
+| `backlist deploy` | Full workflow: build → deploy [--k8s|--helm] [--qa] |
+| `backlist pipeline` | Full pipeline: [--gen] [--qa] → test → build → deploy |
+| `backlist init` | Backend + complete DevOps scaffold |
+| `backlist doctor` | Toolchain check |
+| `backlist dev` | Local development mode |
 
 ## Workflows
 
@@ -200,6 +225,47 @@ devops ci run
 
 # 3. Deploy
 devops ci deploy
+
+# 4. Or the full pipeline in one shot
+backlist pipeline --gen --qa
+```
+
+### 5. Helm Deployment
+
+```bash
+# 1. Scaffold a chart
+backlist helm create myapp
+
+# 2. Install the release
+backlist helm install --namespace staging
+
+# 3. Upgrade on new versions
+backlist helm upgrade --namespace staging
+
+# 4. Inspect & package
+backlist helm list
+backlist helm package myapp
+```
+
+### 6. Multi-Cloud
+
+```bash
+backlist cloud status                  # CLIs + identities + k8s context
+backlist cloud login aws               # authenticate
+backlist cloud eks myapp-cluster       # AWS EKS cluster
+backlist cloud aks myapp-cluster       # Azure AKS cluster
+backlist cloud gke myapp-cluster       # Google GKE cluster
+backlist cloud aws s3 ls               # any provider CLI passthrough
+```
+
+### 7. Monitoring
+
+```bash
+backlist monitor init    # generate prometheus.yml + compose file
+backlist monitor up      # Prometheus :9090 · Grafana :3001 · node-exporter · cAdvisor
+backlist monitor status  # container health + scrape targets
+backlist monitor logs    # stream observability logs
+backlist monitor down    # stop the stack
 ```
 
 ## Architecture
@@ -209,15 +275,20 @@ devops ci deploy
 │                    backlist CLI (npm)                   │
 ├─────────────────────────────────────────────────────────┤
 │  backlist gen        → create-backlist (AST engine)    │
-│  backlist deploy     → DevOps CLI (Go/Node.js)          │
-│  backlist monitor    → DevOps CLI (logs, metrics)      │
-│  backlist infra      → DevOps CLI (Terraform)           │
+│  backlist qa         → Playwright QA engine            │
+│  backlist docker/k8s/helm/tf/ci/cloud/monitor          │
+│                     → DevOps engine (Go / Node.js)     │
 └─────────────────────────────────────────────────────────┘
                          │
          ┌───────────────┼───────────────┐
          ▼               ▼               ▼
     ┌─────────┐     ┌─────────┐     ┌─────────┐
     │ Docker  │     │ K8s     │     │Terraform│
+    └─────────┘     └─────────┘     └─────────┘
+         │               │               │
+         ▼               ▼               ▼
+    ┌─────────┐     ┌─────────┐     ┌─────────┐
+    │  Helm   │     │ Cloud   │     │ Monitor │
     └─────────┘     └─────────┘     └─────────┘
 ```
 
@@ -256,7 +327,7 @@ cloud:
 
 ## Comparison
 
-| Feature | create-backlist | DevOps CLI | backlist-devops |
+| Feature | create-backlist | DevOps CLI | **backlist (All-in-One)** |
 |---------|----------------|------------|-----------------|
 | Backend Generation | ✅ | ❌ | ✅ |
 | Docker Build | ✅ | ✅ | ✅ |
