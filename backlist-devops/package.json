@@ -1,0 +1,42 @@
+{
+  "name": "backlist-devops",
+  "version": "1.0.0",
+  "description": "DevOps CLI integration for create-backlist - Docker, Kubernetes, Helm, Terraform, and CI/CD in one tool",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "backlist-devops": "bin/devops.js",
+    "backlist": "bin/backlist.js"
+  },
+  "scripts": {
+    "start": "node bin/backlist.js",
+    "devops": "node bin/devops.js",
+    "build": "node scripts/build.js",
+    "download": "node scripts/download.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "devops",
+    "docker",
+    "kubernetes",
+    "helm",
+    "terraform",
+    "ci-cd",
+    "cli",
+    "backlist"
+  ],
+  "author": "W.A.H. ISHAN",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "execa": "^8.0.1"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/WAH-ISHAN/backlist-npm"
+  }
+}

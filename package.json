@@ -1,16 +1,20 @@
 {
   "name": "create-backlist",
-  "version": "10.1.5",
-  "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI with Live QA.",
+  "version": "11.0.0",
+  "description": "An advanced, multi-language backend generator based on frontend analysis. Smart Freemium SaaS CLI with Live QA + Integrated DevOps.",
   "type": "module",
   "bin": {
     "create-backlist": "bin/index.js",
-    "backlist-qa": "bin/qa.js"
+    "backlist-qa": "bin/qa.js",
+    "backlist": "backlist-devops/bin/backlist.js",
+    "devops": "backlist-devops/bin/devops.js"
   },
   "files": [
     "bin",
     "src",
-    "AiModuls"
+    "AiModuls",
+    "backlist-devops",
+    "devops"
   ],
   
   "scripts": {
@@ -25,7 +29,14 @@
     "qa:history"  : "node bin/qa.js history",
     "qa:security" : "node bin/qa.js auto --scope=security",
     "qa:post-gen" : "node bin/qa.js --post-gen",
-    "qa:ci"       : "QA_CI=1 node bin/qa.js auto"
+    "qa:ci"       : "QA_CI=1 node bin/qa.js auto",
+    
+    "devops"      : "node backlist-devops/bin/devops.js",
+    "backlist"    : "node backlist-devops/bin/backlist.js",
+    "devops:init" : "node backlist-devops/bin/devops.js init",
+    "devops:build": "node backlist-devops/bin/devops.js build",
+    "devops:deploy": "node backlist-devops/bin/devops.js deploy",
+    "devops:infra": "node backlist-devops/bin/devops.js infra"
   },
   "author": "W.A.H.ISHAN",
   "license": "MIT",
