@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  Backlist Enterprise QA Engine v15.0 — ULTRA LIVE TESTING EDITION
-//  ✅ Real Playwright Browser · ✅ AI Bug Classifier · ✅ Live WebSocket Monitor
+//  Backlist Enterprise QA Engine v11.0 — ULTRA LIVE TESTING EDITION
+//  ✅ Real Playwright Browser · ✅ Local Bug Classifier · ✅ Live WebSocket Monitor
 //  ✅ Visual Regression · ✅ API Contract Testing · ✅ Real User Simulation
 //  ✅ Cookie/Auth Testing · ✅ Dark Mode Testing · ✅ Multi-viewport Testing
 //  ✅ Memory Leak Detection · ✅ Load Testing · ✅ WebSocket Testing
-//  ✅ Broken Link Scanner · ✅ Font/Asset Audit · ✅ Rich HTML Reports v15
+//  ✅ Broken Link Scanner · ✅ Font/Asset Audit · ✅ Rich HTML Reports v11
 // ═══════════════════════════════════════════════════════════════════════════
 
 import * as p          from '@clack/prompts';
@@ -18,7 +18,7 @@ import { performance } from 'node:perf_hooks';
 import { EventEmitter } from 'node:events';
 
 // ── Constants ─────────────────────────────────────────────────────────────
-export const VERSION        = '15.0.0';
+export const VERSION        = '11.0.0';
 export const QA_DIR         = path.join(process.cwd(), '.BACKLIST', 'qa');
 export const REPORT_DIR     = path.join(QA_DIR, 'reports');
 export const HISTORY_FILE   = path.join(QA_DIR, 'history.json');
@@ -83,7 +83,7 @@ function hashBuffer(buf) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  QA Session v15 — Extended with new trackers
+//  QA Session v11 — Extended with new trackers
 // ═══════════════════════════════════════════════════════════════════════════
 export class QASession {
   id;
@@ -101,7 +101,7 @@ export class QASession {
   a11yResults   = [];
   seoResults    = [];
   playwrightMode = false;
-  // v15 fields
+  // v11 fields
   visualRegressions  = [];
   cookieAudit        = [];
   loadTestResults    = [];
@@ -166,7 +166,7 @@ async function httpProbe(url, { method = 'GET', timeout = 12000, headers = {}, b
     const fetchOpts = {
       method,
       signal  : ctrl.signal,
-      headers : { 'User-Agent': 'Backlist-QA/15.0', Accept: '*/*', ...headers },
+      headers : { 'User-Agent': 'Backlist-QA/11.0', Accept: '*/*', ...headers },
       redirect: followRedirects ? 'follow' : 'manual',
     };
     if (reqBody) fetchOpts.body = reqBody;
@@ -217,7 +217,7 @@ async function analyzeRedirectChain(url) {
         method: 'HEAD',
         signal: ctrl.signal,
         redirect: 'manual',
-        headers: { 'User-Agent': 'Backlist-QA/15.0' },
+        headers: { 'User-Agent': 'Backlist-QA/11.0' },
       });
       clearTimeout(timer);
       chain.push({ url: current, status: res.status, location: res.headers.get('location') });
@@ -262,7 +262,7 @@ async function runLoadTest(url, { concurrency = 10, duration = 10000, rampUp = 2
         const timer = setTimeout(() => { ctrl.abort(); results.timeouts++; }, 5000);
         const res   = await fetch(url, {
           signal: ctrl.signal,
-          headers: { 'User-Agent': 'Backlist-QA/15.0-LoadTest' },
+          headers: { 'User-Agent': 'Backlist-QA/11.0-LoadTest' },
         });
         clearTimeout(timer);
         const lat = Date.now() - t0;
@@ -371,7 +371,7 @@ async function scanBrokenLinks(url, { maxLinks = 100 } = {}) {
         const res   = await fetch(link, {
           method: 'HEAD',
           signal: ctrl.signal,
-          headers: { 'User-Agent': 'Backlist-QA/15.0' },
+          headers: { 'User-Agent': 'Backlist-QA/11.0' },
           redirect: 'follow',
         });
         clearTimeout(timer);
@@ -903,7 +903,7 @@ async function inspectHTTPVersion(url) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  PLAYWRIGHT REAL BROWSER ENGINE v15
+//  PLAYWRIGHT REAL BROWSER ENGINE v11
 // ═══════════════════════════════════════════════════════════════════════════
 async function runPlaywrightScan(url, session, dash, options = {}) {
   const chromium = await getPlaywright();
@@ -943,7 +943,7 @@ async function runPlaywrightScan(url, session, dash, options = {}) {
 
     context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
-      userAgent: 'Backlist-QA/15.0 (Playwright)',
+      userAgent: 'Backlist-QA/11.0 (Playwright)',
       ignoreHTTPSErrors: true,
     });
 
@@ -1332,7 +1332,7 @@ async function crawlSite(baseUrl, { maxPages = 60, onRoute } = {}) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Security Scanner v15
+//  Security Scanner v11
 // ═══════════════════════════════════════════════════════════════════════════
 async function runSecurityScan(url) {
   const findings = [];
@@ -1445,7 +1445,7 @@ async function runSecurityScan(url) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  SEO Scanner v15
+//  SEO Scanner v11
 // ═══════════════════════════════════════════════════════════════════════════
 async function runSEOScan(url) {
   const t0   = Date.now();
@@ -1531,7 +1531,7 @@ async function runSEOScan(url) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Accessibility Scanner v15
+//  Accessibility Scanner v11
 // ═══════════════════════════════════════════════════════════════════════════
 async function runA11yScan(url) {
   const r    = await httpProbe(url, { timeout: 12000 });
@@ -1571,7 +1571,7 @@ async function runA11yScan(url) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  AI Bug Classifier v15
+//  Local Bug Classifier v11
 // ═══════════════════════════════════════════════════════════════════════════
 const SEV_PATTERNS = {
   P0: [/security|auth.*bypass|sql.inject|xss|rce|exposed.*secret|password.*leak|critical|\.env.*exposed|git.*config.*exposed|database.*dump/i, /crash|fatal|500|server.*down|data.*loss|memory.*leak.*critical/i],
@@ -1615,7 +1615,7 @@ function classifyBug(bug) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Terminal Dashboard v15
+//  Terminal Dashboard v11
 // ═══════════════════════════════════════════════════════════════════════════
 class TerminalDashboard {
   #session; #lines = 0; #active = false; #timer = null;
@@ -1728,7 +1728,7 @@ class TerminalDashboard {
     const s   = this.#session.getSummary();
     const col = Number(s.passRate) >= 90 ? chalk.green : Number(s.passRate) >= 70 ? chalk.yellow : chalk.red;
     console.log('');
-    console.log(chalk.hex('#00F5FF').bold('  ── QA Complete (v15) ───────────────────────────────────────'));
+    console.log(chalk.hex('#00F5FF').bold('  ── QA Complete (v11) ───────────────────────────────────────'));
     console.log(`  Tests:       ${chalk.white.bold(s.total)}`);
     console.log(`  Passed:      ${chalk.green.bold(s.passed)}`);
     console.log(`  Failed:      ${chalk.red.bold(s.failed)}`);
@@ -1745,7 +1745,7 @@ class TerminalDashboard {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  HTML Report Builder v15
+//  HTML Report Builder v11
 // ═══════════════════════════════════════════════════════════════════════════
 function buildHTMLReport(session) {
   const summary   = session.getSummary();
@@ -2526,7 +2526,7 @@ new Chart(document.getElementById('bugChart'),{type:'doughnut',data:{labels:['P0
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Main QA Runner v15 — All phases
+//  Main QA Runner v11 — All phases
 // ═══════════════════════════════════════════════════════════════════════════
 async function runQAEngine(session, opts = {}) {
   const dash = new TerminalDashboard(session);
@@ -3129,7 +3129,7 @@ export async function viewQAHistory() {
   if (!history.runs?.length) { console.log(chalk.yellow('\n  No QA history found.\n')); return; }
 
   console.log('');
-  console.log(chalk.hex('#00F5FF').bold('  QA History — v15'));
+  console.log(chalk.hex('#00F5FF').bold('  QA History — v11'));
   console.log(chalk.gray('  ──────────────────────────────────────────────────────'));
   for (const run of history.runs.slice(0, 15)) {
     const rate = run.summary?.passRate ?? '–';

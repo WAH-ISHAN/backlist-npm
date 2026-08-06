@@ -14,15 +14,15 @@ function errMsg(e: unknown) {
 
 // Dynamically import generated models
 <%
-  const models = Array.isArray(models) ? models : [];
+  const modelList = Array.isArray(models) ? models : [];
   // Ensure unique by name
   const uniq = [];
-  for (const m of models) {
+  for (const m of modelList) {
     if (m && m.name && !uniq.find(x => x.name === m.name)) uniq.push(m);
   }
 %>
 <% uniq.forEach(m => { -%>
-import <%= m.name %> from '../src/models/<%= m.name %>.model';
+import <%= m.name %> from '../src/domain/models/<%= m.name %>.model';
 <% }); -%>
 
 async function connectDB() {

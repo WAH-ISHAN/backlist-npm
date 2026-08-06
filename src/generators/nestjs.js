@@ -48,7 +48,12 @@ function sanitizeEndpoints(endpoints) {
 // ─── Main Generator ───────────────────────────────────────────────────────────
 
 export async function generateNestProject(options) {
-  const { projectDir, projectName, frontendSrcDir, dbType, addAuth, addSeeder, extraFeatures = [] } = options;
+  const { projectDir, projectName, frontendSrcDir, ormType, addAuth, addSeeder, extraFeatures = [] } = options;
+
+  // ORM contract: CLI sends dbType = DATABASE + ormType = ORM; legacy direct
+  // calls may pass the ORM as dbType. Resolve to a single ORM discriminator.
+  const dbType = ormType || (['mongoose', 'prisma', 'sequelize', 'drizzle', 'typeorm'].includes(options.dbType) ? options.dbType : 'mongoose');
+
   const totalTimer = timer();
 
   try {
@@ -238,7 +243,7 @@ export async function generateNestProject(options) {
       renderTasks.push({
         templatePath: getTemplatePath('nestjs/partials/seeder.ts.ejs'),
         outPath: path.join(projectDir, 'scripts', 'seeder.ts'),
-        data: { projectName, models: Array.from(modelsToGenerate.values()) },
+        data: { projectName, dbType, models: Array.from(modelsToGenerate.values()) },
       });
     }
 
@@ -271,9 +276,13 @@ export async function generateNestProject(options) {
     console.log(chalk.gray(`     npm install done. ${step7()}`));
 
     if (dbType === 'prisma') {
-      await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
-        attempts: 2, baseDelay: 500, label: 'prisma generate',
-      });
+      try {
+        await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
+          attempts: 2, baseDelay: 500, label: 'prisma generate',
+        });
+      } catch (err) {
+        console.log(chalk.yellow(`  [WARN] prisma generate failed (${err.message?.slice(0, 80)}) — schema.prisma was still written; run \`npx prisma generate\` later.`));
+      }
     }
 
     // ── Step 8: .env.example ───────────────────────────────────────────────────

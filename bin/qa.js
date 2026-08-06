@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── Backlist Enterprise QA CLI — qa.js v12.0 ─────────────────────────────
+// ── Backlist Enterprise QA CLI — qa.js v11.0 ─────────────────────────────
 import * as p    from '@clack/prompts';
 import chalk     from 'chalk';
 import fs        from 'fs-extra';
@@ -15,7 +15,7 @@ import {
   VERSION,
 } from '../src/qa/qa-engine.js';
 
-const VERSION_DISPLAY = `12.0.0`;
+const VERSION_DISPLAY = `11.0.0`;
 const argv    = process.argv.slice(2);
 const flags   = new Set(argv.filter(a => a.startsWith('--')));
 const posArgs = argv.filter(a => !a.startsWith('--'));
@@ -33,8 +33,8 @@ function printBanner() {
   const c2 = chalk.hex('#BF40FF');
   console.log('');
   console.log(c1('  ╔═══════════════════════════════════════════════════════════╗'));
-  console.log(c1('  ║') + c2.bold('   BACKLIST ENTERPRISE AI QA PLATFORM v12.0             ') + c1('║'));
-  console.log(c1('  ║') + chalk.gray('   Real Browser Testing · Zero Fake Data · AI Classifier ') + c1('║'));
+  console.log(c1('  ║') + c2.bold('   BACKLIST ENTERPRISE QA PLATFORM v11.0               ') + c1('║'));
+  console.log(c1('  ║') + chalk.gray('   Real Browser Testing · Zero Fake Data · Local Classifier') + c1('║'));
   console.log(c1('  ╚═══════════════════════════════════════════════════════════╝'));
   console.log('');
   console.log(chalk.gray(
@@ -140,7 +140,7 @@ async function main() {
   }
 
   // ── Interactive mode ────────────────────────────────────────────────
-  p.intro(chalk.hex('#00F5FF').bold(' Backlist Enterprise QA Platform v12.0 '));
+  p.intro(chalk.hex('#00F5FF').bold(' Backlist Enterprise QA Platform v11.0 '));
 
   const mode = await p.select({
     message: 'Select QA mode:',

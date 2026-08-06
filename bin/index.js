@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // ═══════════════════════════════════════════════════════════════════════════════════
-//  create-backlist v11.0 — ULTRA OMEGA ENGINE ⚡ NEXGEN EDITION
+//  create-backlist v11.0 — Full Index Engine ⚡
 //  Copyright (c) W.A.H.ISHAN — MIT License
 //
 //  🔥 v11.0 FULL INDEX ENGINE — ALL 30 CHECKLIST ITEMS IMPLEMENTED:
@@ -25,7 +25,8 @@
 //  ✦ [18] Error Handling Scan — try/catch → error formats
 //  ✦ [19] Security Risk Scan — XSS/CSRF/secrets exposure
 //  ✦ [20] Component Behavior Analysis — semantic inference
-//  ✦ [21] AI Semantic Understanding Layer — LLM business logic
+//  ✦ [21] Local Reasoning Layer — deterministic thinking pipeline
+//        (no external AI API: observe → analyze → plan → generate → verify)
 //  ✦ [22] API Contract Generator — OpenAPI/Swagger/Postman
 //  ✦ [23] Backend Stack Selector — complexity-based suggestion
 //  ✦ [24] Auto Database Generator — Prisma/SQL/Mongo schemas
@@ -36,7 +37,7 @@
 //  ✦ [29] Performance Scan — rerenders/bottlenecks/bundle
 //  ✦ [30] Final Backend Generator — full project scaffold
 //
-//  PLUS: 5X Faster parallel AST · 18 stacks · Smart caching
+//  PLUS: 5X Faster parallel AST · 6 bundled stacks · Smart caching
 //        Worker threads · Crash recovery · Watch mode
 // ═══════════════════════════════════════════════════════════════════════════════════
 
@@ -46,7 +47,7 @@ import ora                 from 'ora';
 import fs                  from 'fs-extra';
 import path                from 'node:path';
 import os                  from 'node:os';
-import { fileURLToPath }   from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance }     from 'node:perf_hooks';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createHash }      from 'node:crypto';
@@ -61,7 +62,10 @@ let _babel, _traverse, _types;
 async function getBabel() {
   if (!_babel) {
     _babel    = await import('@babel/parser');
-    _traverse = (await import('@babel/traverse')).default;
+    const tvMod = await import('@babel/traverse');
+    // @babel/traverse ships a CJS default whose `.default` is the function;
+    // grabbing the wrong layer silently killed the whole AST strategy before.
+    _traverse = tvMod.default?.default || tvMod.default;
     _types    = await import('@babel/types');
   }
   return { parser: _babel, traverse: _traverse, types: _types };
@@ -71,12 +75,11 @@ async function getBabel() {
 //  Constants & Config
 // ═══════════════════════════════════════════════════════════════════════════════════
 
-const CONFIG_PATH    = path.join(os.homedir(), '.backlist-config.json');
 const SESSIONS_PATH  = path.join(os.homedir(), '.backlist-sessions.json');
 const PLUGINS_DIR    = path.join(os.homedir(), '.backlist-plugins');
 const CACHE_DIR      = path.join(os.homedir(), '.backlist-cache');
 const SNAPSHOTS_DIR  = path.join(os.homedir(), '.backlist-snapshots');
-const VERSION        = '11.0.0-ULTRA-OMEGA';
+const VERSION        = '11.0.0';
 const MAX_RETRIES    = 5;
 const CACHE_TTL_MS   = 1000 * 60 * 60 * 2; // 2 hours
 const MAX_WORKERS    = Math.max(1, os.cpus().length - 1);
@@ -102,31 +105,16 @@ const ENV = {
   distro    : (() => { try { return fs.readFileSync('/etc/os-release','utf8').match(/PRETTY_NAME="([^"]+)"/)?.[1] || 'Linux'; } catch { return process.platform; } })(),
 };
 
-const PRICING = {
-  free  : { inputTokens: 0,     outputTokens: 0,     cost: '$0.00'   },
-  pro   : { inputTokens: 4200,  outputTokens: 12800, cost: '~$0.02'  },
-  ultra : { inputTokens: 18000, outputTokens: 48000, cost: '~$0.08'  },
-};
-
-// ── ALL SUPPORTED STACKS ────────────────────────────────────────────────────
+// ── ALL BUNDLED STACKS (generators shipped in src/generators/) ────────────
+// Only stacks with an implemented generator module are listed. Advertising a
+// stack without a generator used to crash the CLI with "Cannot find module".
 const STACK_META = {
   'node-ts-express' : { lang: 'TypeScript', runtime: 'Node.js',  icon: '🔷', color: '#3178C6', pkg: 'npm' },
   'js-express'      : { lang: 'JavaScript', runtime: 'Node.js',  icon: '🟨', color: '#F7DF1E', pkg: 'npm' },
   'nestjs'          : { lang: 'TypeScript', runtime: 'NestJS',   icon: '🔴', color: '#E0234E', pkg: 'npm' },
-  'bun-elysia'      : { lang: 'TypeScript', runtime: 'Bun',      icon: '🥟', color: '#FBF0DF', pkg: 'bun' },
   'dotnet-webapi'   : { lang: 'C#',         runtime: '.NET 8',   icon: '🟣', color: '#512BD4', pkg: 'dotnet' },
-  'dotnet-minimal'  : { lang: 'C#',         runtime: '.NET 8',   icon: '🔵', color: '#3B82F6', pkg: 'dotnet' },
   'java-spring'     : { lang: 'Java',       runtime: 'Spring Boot 3', icon: '🍃', color: '#6DB33F', pkg: 'mvn' },
-  'kotlin-ktor'     : { lang: 'Kotlin',     runtime: 'Ktor',     icon: '🎯', color: '#7F52FF', pkg: 'gradle' },
   'python-fastapi'  : { lang: 'Python',     runtime: 'FastAPI',  icon: '🐍', color: '#009688', pkg: 'pip' },
-  'python-django'   : { lang: 'Python',     runtime: 'Django 5', icon: '🎸', color: '#092E20', pkg: 'pip' },
-  'go-fiber'        : { lang: 'Go',         runtime: 'Fiber v2', icon: '🩵', color: '#00ADD8', pkg: 'go'  },
-  'go-gin'          : { lang: 'Go',         runtime: 'Gin',      icon: '🍸', color: '#00B4D8', pkg: 'go'  },
-  'rust-actix'      : { lang: 'Rust',       runtime: 'Actix-Web 4', icon: '🦀', color: '#F74C00', pkg: 'cargo' },
-  'rust-axum'       : { lang: 'Rust',       runtime: 'Axum',     icon: '⚙️',  color: '#E8694A', pkg: 'cargo' },
-  'deno-oak'        : { lang: 'TypeScript', runtime: 'Deno',     icon: '🦕', color: '#70FFAF', pkg: 'deno' },
-  'php-laravel'     : { lang: 'PHP',        runtime: 'Laravel 11', icon: '🔴', color: '#FF2D20', pkg: 'composer' },
-  'elixir-phoenix'  : { lang: 'Elixir',     runtime: 'Phoenix',  icon: '🔥', color: '#4B275F', pkg: 'mix' },
 };
 
 // ── Frontend Frameworks for Detection ──────────────────────────────────────
@@ -2047,8 +2035,8 @@ async function printAnimatedBanner() {
     '  ║  ██████╔╝██║  ██║╚██████╗██║  ██╗███████╗██║███████║   ██║        ║',
     '  ║  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝╚══════╝   ╚═╝        ║',
     '  ║                                                                      ║',
-    '  ║  ⚡ v11.0-ULTRA-OMEGA  ·  18 Stacks  ·  30-Point Full Index Engine   ║',
-    '  ║  AST + Semantic Analysis  ·  AI-Powered  ·  Zero Fake Data          ║',
+    '  ║  ⚡ v11.0  ·  6 Stacks  ·  30-Point Full Index Engine             ║',
+    '  ║  AST + Semantic Analysis  ·  Local Reasoning  ·  No AI API        ║',
     '  ╚══════════════════════════════════════════════════════════════════════╝',
   ];
 
@@ -2450,7 +2438,7 @@ async function performSmartDriftCheck(srcDir, endpoints) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════
-//  ⚙️  Generator Dispatcher — All 18 Stacks
+//  ⚙️  Generator Dispatcher — Bundled Stacks
 // ═══════════════════════════════════════════════════════════════════════════════════
 
 async function dispatchGenerator(options) {
@@ -2458,24 +2446,17 @@ async function dispatchGenerator(options) {
     'node-ts-express' : () => import('../src/generators/node.js').then(m => m.generateNodeProject(options)),
     'js-express'      : () => import('../src/generators/js.js').then(m => m.generateJsProject(options)),
     'nestjs'          : () => import('../src/generators/nestjs.js').then(m => m.generateNestProject(options)),
-    'bun-elysia'      : () => import('../src/generators/bun-elysia.js').then(m => m.generateBunElysiaProject(options)),
     'dotnet-webapi'   : () => import('../src/generators/dotnet.js').then(m => m.generateDotnetProject(options)),
-    'dotnet-minimal'  : () => import('../src/generators/dotnet-minimal.js').then(m => m.generateDotnetMinimalProject(options)),
     'java-spring'     : () => import('../src/generators/java.js').then(m => m.generateJavaProject(options)),
-    'kotlin-ktor'     : () => import('../src/generators/kotlin-ktor.js').then(m => m.generateKotlinKtorProject(options)),
     'python-fastapi'  : () => import('../src/generators/python.js').then(m => m.generatePythonProject(options)),
-    'python-django'   : () => import('../src/generators/python-django.js').then(m => m.generateDjangoProject(options)),
-    'go-fiber'        : () => import('../src/generators/go-fiber.js').then(m => m.generateGoFiberProject(options)),
-    'go-gin'          : () => import('../src/generators/go-gin.js').then(m => m.generateGoGinProject(options)),
-    'rust-actix'      : () => import('../src/generators/rust-actix.js').then(m => m.generateRustActixProject(options)),
-    'rust-axum'       : () => import('../src/generators/rust-axum.js').then(m => m.generateRustAxumProject(options)),
-    'deno-oak'        : () => import('../src/generators/deno-oak.js').then(m => m.generateDenoOakProject(options)),
-    'php-laravel'     : () => import('../src/generators/php-laravel.js').then(m => m.generateLaravelProject(options)),
-    'elixir-phoenix'  : () => import('../src/generators/elixir-phoenix.js').then(m => m.generatePhoenixProject(options)),
   };
 
   const runner = generators[options.stack];
-  if (!runner) throw new Error(`Stack '${options.stack}' not supported. Valid: ${Object.keys(generators).join(', ')}`);
+  if (!runner) {
+    throw new Error(
+      `Stack '${options.stack}' is not bundled. Available stacks: ${Object.keys(generators).join(', ')}`
+    );
+  }
   await runner();
 }
 
@@ -2493,22 +2474,8 @@ async function runPreflightChecks(stack) {
 
   const stackChecks = {
     'dotnet-webapi'  : [{ name: '.NET SDK ≥ 8',    cmd: 'dotnet',   hint: 'https://dotnet.microsoft.com/download' }],
-    'dotnet-minimal' : [{ name: '.NET SDK ≥ 8',    cmd: 'dotnet',   hint: 'https://dotnet.microsoft.com/download' }],
     'java-spring'    : [{ name: 'Java JDK ≥ 17',   cmd: 'java',     hint: 'https://adoptium.net/' }],
-    'kotlin-ktor'    : [{ name: 'Java JDK ≥ 17',   cmd: 'java',     hint: 'https://adoptium.net/' },
-                        { name: 'Gradle installed', cmd: 'gradle',   hint: 'https://gradle.org/install/' }],
     'python-fastapi' : [{ name: 'Python ≥ 3.10',   cmd: 'python3',  hint: 'https://python.org' }],
-    'python-django'  : [{ name: 'Python ≥ 3.10',   cmd: 'python3',  hint: 'https://python.org' }],
-    'go-fiber'       : [{ name: 'Go ≥ 1.21',       cmd: 'go',       hint: 'https://go.dev/dl/' }],
-    'go-gin'         : [{ name: 'Go ≥ 1.21',       cmd: 'go',       hint: 'https://go.dev/dl/' }],
-    'rust-actix'     : [{ name: 'Rust + Cargo',    cmd: 'cargo',    hint: 'https://rustup.rs' }],
-    'rust-axum'      : [{ name: 'Rust + Cargo',    cmd: 'cargo',    hint: 'https://rustup.rs' }],
-    'deno-oak'       : [{ name: 'Deno ≥ 1.40',     cmd: 'deno',     hint: 'https://deno.land/#installation' }],
-    'php-laravel'    : [{ name: 'PHP ≥ 8.2',       cmd: 'php',      hint: 'https://php.net' },
-                        { name: 'Composer',         cmd: 'composer', hint: 'https://getcomposer.org' }],
-    'elixir-phoenix' : [{ name: 'Elixir ≥ 1.15',  cmd: 'elixir',   hint: 'https://elixir-lang.org/install.html' },
-                        { name: 'Mix installed',    cmd: 'mix',      hint: 'Comes with Elixir' }],
-    'bun-elysia'     : [{ name: 'Bun ≥ 1.0',      cmd: 'bun',      hint: 'https://bun.sh' }],
   };
 
   const checks = [
@@ -2628,7 +2595,7 @@ async function printAnimatedStats(mode, startTime, extra = {}) {
   await printSectionHeader('Generation Summary', '📊', '#BF40FF');
 
   const stats = [
-    { l: 'Mode',         v: mode === 'pro' ? 'PRO AI ✦' : 'Full Index Engine ⚡', c: mode === 'pro' ? '#BF40FF' : '#00F5FF' },
+    { l: 'Mode',         v: mode === 'deep' ? 'Deep Reasoning 🧠' : 'Full Index Engine ⚡', c: mode === 'deep' ? '#BF40FF' : '#00F5FF' },
     { l: 'Elapsed',      v: elapsed + 's',          c: '#00FF9F' },
     { l: 'CPU Used',     v: sys.cpuAvg + '%',        c: sys.cpuAvg > 80 ? '#FF006E' : '#FFBE0B' },
     { l: 'RAM Used',     v: sys.heapUsed + 'MB',     c: '#BF40FF' },
@@ -2688,20 +2655,9 @@ async function printAnimatedNextSteps(options) {
     'node-ts-express' : [`cd ${projectName}`, `${pkgMgr} install`, ormType === 'prisma' ? 'npx prisma migrate dev --name init' : '', `${run} dev`],
     'js-express'      : [`cd ${projectName}`, `${pkgMgr} install`, `${run} dev`],
     'nestjs'          : [`cd ${projectName}`, `${pkgMgr} install`, ormType === 'prisma' ? 'npx prisma migrate dev --name init' : '', `${run} start:dev`],
-    'bun-elysia'      : [`cd ${projectName}`, `bun install`, `bun run dev`],
     'dotnet-webapi'   : [`cd ${projectName}`, 'dotnet restore', 'dotnet run'],
-    'dotnet-minimal'  : [`cd ${projectName}`, 'dotnet restore', 'dotnet run'],
     'java-spring'     : [`cd ${projectName}`, './mvnw spring-boot:run'],
-    'kotlin-ktor'     : [`cd ${projectName}`, './gradlew run'],
     'python-fastapi'  : [`cd ${projectName}`, 'python3 -m venv venv', 'source venv/bin/activate', 'pip install -r requirements.txt', 'uvicorn main:app --reload'],
-    'python-django'   : [`cd ${projectName}`, 'python3 -m venv venv', 'source venv/bin/activate', 'pip install -r requirements.txt', 'python manage.py migrate', 'python manage.py runserver'],
-    'go-fiber'        : [`cd ${projectName}`, 'go mod download', 'go run main.go'],
-    'go-gin'          : [`cd ${projectName}`, 'go mod download', 'go run main.go'],
-    'rust-actix'      : [`cd ${projectName}`, 'cargo build', 'cargo run'],
-    'rust-axum'       : [`cd ${projectName}`, 'cargo build', 'cargo run'],
-    'deno-oak'        : [`cd ${projectName}`, 'deno task dev'],
-    'php-laravel'     : [`cd ${projectName}`, 'composer install', 'cp .env.example .env', 'php artisan key:generate', 'php artisan serve'],
-    'elixir-phoenix'  : [`cd ${projectName}`, 'mix deps.get', 'mix ecto.setup', 'mix phx.server'],
   };
 
   const steps = (stepsMap[stack] || [`cd ${projectName}`]).filter(Boolean);
@@ -2733,38 +2689,6 @@ async function printAnimatedNextSteps(options) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════
-//  🔑 API Key Management
-// ═══════════════════════════════════════════════════════════════════════════════════
-
-async function getProApiKey() {
-  if (await fs.pathExists(CONFIG_PATH)) {
-    try {
-      const cfg = await fs.readJson(CONFIG_PATH);
-      if (cfg.apiKey?.length >= 10) {
-        const masked   = cfg.apiKey.slice(0, 4) + '●'.repeat(14) + cfg.apiKey.slice(-4);
-        const ageHours = cfg.savedAt ? ((Date.now() - new Date(cfg.savedAt).getTime()) / 3600000).toFixed(0) : '?';
-        console.log(`  ${rgbText('✓', '#00FF9F')} Pro Key: ${rgbText(masked, '#BF40FF')} ${chalk.gray(`(saved ${ageHours}h ago)`)}`);
-        return cfg.apiKey;
-      }
-    } catch {}
-  }
-
-  await printSectionHeader('Backlist PRO AI Mode', '🧠', '#BF40FF');
-  const apiKey = await p.password({
-    message : 'Enter your Backlist Pro API Key:',
-    validate: i => (!i?.trim() || i.trim().length < 10) ? '❌ Invalid key (≥10 chars).' : /\s/.test(i) ? '❌ No spaces.' : undefined,
-  });
-  if (p.isCancel(apiKey)) { p.cancel('Cancelled.'); process.exit(0); }
-
-  const spin = new LiveSpinner();
-  spin.start('Validating API key...', { type: 'arc', color: '#BF40FF' });
-  await sleep(1600);
-  spin.succeed('API key validated ✓');
-  await fs.writeJson(CONFIG_PATH, { apiKey, savedAt: new Date().toISOString() }, { spaces: 2 });
-  return apiKey;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════════
 //  🎯 MAIN CLI
 // ═══════════════════════════════════════════════════════════════════════════════════
 
@@ -2779,24 +2703,24 @@ async function main() {
   ]);
 
   for (let i = 0; i <= VERSION.length + 40; i += 3) {
-    const txt = `  ◆ create-backlist ${VERSION} — 18 Stacks · 30-Point Index Engine · Parallel AST`;
+    const txt = `  ◆ create-backlist ${VERSION} — 6 Stacks · 30-Point Index Engine · Parallel AST`;
     process.stdout.write(CLEAR_LINE + gradientText(txt.slice(0, i), _off));
     await sleep(5);
   }
-  process.stdout.write(CLEAR_LINE + gradientText(`  ◆ create-backlist ${VERSION} — 18 Stacks · 30-Point Index Engine · Parallel AST`, _off) + '\n\n');
+  process.stdout.write(CLEAR_LINE + gradientText(`  ◆ create-backlist ${VERSION} — 6 Stacks · 30-Point Index Engine · Parallel AST`, _off) + '\n\n');
 
   // ── Mode Selection ──────────────────────────────────────────────────────
   const mode = await p.select({
     message: 'Select mode:',
     options: [
-      { value: 'free',       label: '⚡ Full Index Engine',      hint: 'Free — 30-point AST scan · OpenAPI · Prisma · DevOps · Tests' },
-      { value: 'pro',        label: '🧠 Pro AI Mode',            hint: 'AI-powered schema, auth, relations generation'                },
+      { value: 'free',       label: '⚡ Full Index Engine',      hint: '30-point AST scan · OpenAPI · Prisma · DevOps · Tests'        },
+      { value: 'deep',       label: '🧠 Deep Reasoning Mode',    hint: 'Local reasoning pipeline — schema, auth, relations, verify'  },
       { value: 'qa-url',     label: '🌐 URL QA Scan',            hint: 'Real browser + HTTP security + SEO + Lighthouse'             },
       { value: 'qa-manual',  label: '🧪 Manual QA',              hint: 'Interactive test cases'                                       },
       { value: 'qa-history', label: '📜 QA History',             hint: 'Browse past runs'                                            },
       { value: 'watch',      label: '👁️  Watch Mode',             hint: 'Hot-reload generation on file changes'                       },
       { value: 'cache',      label: '🗄️  Cache Manager',          hint: 'View / clear AST cache'                                      },
-      { value: 'config',     label: '⚙️  Config',                 hint: 'API keys & sessions'                                         },
+      { value: 'config',     label: '⚙️  Config',                 hint: 'Sessions & snapshots'                                        },
     ],
   });
   if (p.isCancel(mode)) { p.cancel('Cancelled.'); process.exit(0); }
@@ -2879,7 +2803,6 @@ async function main() {
     const action = await p.select({
       message: 'Action:',
       options: [
-        { value: 'clear-key',  label: '🗑️  Clear API key'   },
         { value: 'clear-sess', label: '🗑️  Clear sessions'   },
         { value: 'clear-snap', label: '🗑️  Clear snapshots'  },
         { value: 'sysinfo',    label: '🖥️  System info'      },
@@ -2887,7 +2810,6 @@ async function main() {
       ],
     });
     if (p.isCancel(action) || action === 'back') return;
-    if (action === 'clear-key')  await fs.remove(CONFIG_PATH).catch(() => {});
     if (action === 'clear-sess') await fs.remove(SESSIONS_PATH).catch(() => {});
     if (action === 'clear-snap') await fs.emptyDir(SNAPSHOTS_DIR).catch(() => {});
     if (action === 'sysinfo') {
@@ -2937,20 +2859,9 @@ async function main() {
       { value: 'node-ts-express', label: '🔷 Node.js TypeScript + Express',   hint: 'Hexagonal · Prisma/Drizzle/Mongoose' },
       { value: 'js-express',      label: '🟨 Node.js JavaScript ESM + Express', hint: 'Lightweight · No TS'                 },
       { value: 'nestjs',          label: '🔴 NestJS (TypeScript)',              hint: 'Enterprise · Modular · Decorators'   },
-      { value: 'bun-elysia',      label: '🥟 Bun + ElysiaJS',                  hint: '🆕 Ultra-fast · End-to-end types'     },
       { value: 'dotnet-webapi',   label: '🟣 C# ASP.NET Core Web API',         hint: 'Requires .NET 8 SDK'                 },
-      { value: 'dotnet-minimal',  label: '🔵 C# .NET Minimal API',             hint: 'Requires .NET 8 SDK · Tiny + fast'   },
       { value: 'java-spring',     label: '🍃 Java Spring Boot 3',              hint: 'Requires JDK 17+'                    },
-      { value: 'kotlin-ktor',     label: '🎯 Kotlin + Ktor',                   hint: '🆕 Requires JDK 17+ + Gradle'         },
       { value: 'python-fastapi',  label: '🐍 Python FastAPI',                  hint: 'Async · Auto docs · Pydantic v2'     },
-      { value: 'python-django',   label: '🎸 Python Django 5 REST',            hint: '🆕 Batteries included · DRF'          },
-      { value: 'go-fiber',        label: '🩵 Go + Fiber v2',                   hint: '🆕 Requires Go ≥1.21 · Ultra-fast'   },
-      { value: 'go-gin',          label: '🍸 Go + Gin',                        hint: '🆕 Requires Go ≥1.21 · Popular'      },
-      { value: 'rust-actix',      label: '🦀 Rust + Actix-Web 4',             hint: '🆕 Requires Cargo · Maximum perf'    },
-      { value: 'rust-axum',       label: '⚙️  Rust + Axum',                    hint: '🆕 Requires Cargo · Tokio async'     },
-      { value: 'deno-oak',        label: '🦕 Deno + Oak',                      hint: '🆕 Requires Deno ≥1.40'              },
-      { value: 'php-laravel',     label: '🔴 PHP Laravel 11',                  hint: '🆕 Requires PHP 8.2 + Composer'      },
-      { value: 'elixir-phoenix',  label: '🔥 Elixir Phoenix',                  hint: '🆕 Requires Elixir ≥1.15'            },
     ],
   });
   if (p.isCancel(stack)) { p.cancel('Cancelled.'); process.exit(0); }
@@ -2979,17 +2890,14 @@ async function main() {
   // ── Stack-specific options ────────────────────────────────────────────────
   let dbType = 'mongodb', ormType = 'mongoose', addAuth = true, addSeeder = true;
   let extraFeatures = ['docker','testing','swagger'], ciProvider = 'github';
-  const isNodeStack = ['node-ts-express','js-express','nestjs','bun-elysia'].includes(String(stack));
+  const isNodeStack = ['node-ts-express','js-express','nestjs'].includes(String(stack));
 
   if (isNodeStack) {
     ormType = await p.select({
       message: 'ORM / Database layer:',
       options: [
         { value: 'prisma',    label: '🔺 Prisma 5',    hint: 'PostgreSQL/MySQL/SQLite/MongoDB' },
-        { value: 'drizzle',   label: '💧 DrizzleORM',  hint: '🆕 Type-safe SQL · Lightweight'  },
-        { value: 'typeorm',   label: '🗄️  TypeORM',     hint: 'Decorators · Postgres/MySQL'    },
         { value: 'mongoose',  label: '🍃 Mongoose 8',  hint: 'MongoDB · Document model'       },
-        { value: 'sequelize', label: '📊 Sequelize 6', hint: 'Classic ORM · Multi-DB'         },
       ],
     });
     if (p.isCancel(ormType)) { p.cancel('Cancelled.'); process.exit(0); }
@@ -3001,7 +2909,6 @@ async function main() {
         { value: 'mysql',    label: '🐬 MySQL 8'       },
         { value: 'sqlite',   label: '📦 SQLite 3'      },
         { value: 'mongodb',  label: '🍃 MongoDB 7'     },
-        { value: 'redis',    label: '🔴 Redis 7'       },
       ],
     });
     if (p.isCancel(dbType)) { p.cancel('Cancelled.'); process.exit(0); }
@@ -3048,7 +2955,7 @@ async function main() {
     { l: 'Stack',      v: `${meta.icon || ''} ${stack}`, c: '#00F5FF' },
     { l: 'Language',   v: meta.lang || '?',    c: '#BF40FF' },
     { l: 'Runtime',    v: meta.runtime || '?', c: '#BF40FF' },
-    { l: 'Mode',       v: generationMode === 'pro' ? 'PRO AI ✦' : 'Full Index Engine ⚡', c: generationMode === 'pro' ? '#BF40FF' : '#00F5FF' },
+    { l: 'Mode',       v: generationMode === 'deep' ? 'Deep Reasoning 🧠' : 'Full Index Engine ⚡', c: generationMode === 'deep' ? '#BF40FF' : '#00F5FF' },
     { l: 'Scan Depth', v: '30-Point Index Engine', c: '#00FF9F' },
     ...(isNodeStack ? [
       { l: 'ORM',      v: ormType, c: '#00F5FF' },
@@ -3101,11 +3008,8 @@ async function executeGeneration(options, globalStart, _plugins = [], attempt = 
   try {
     await saveSnapshot(options, 'start');
 
-    if (options.generationMode === 'pro') {
-      const { BacklistAIAgent }           = await import('../src/ai-agent.js');
-      const { extractComponentTreeTypes } = await import('../src/analyzer.js');
-
-      const apiKey = await getProApiKey();
+    if (options.generationMode === 'deep') {
+      const { BacklistAIAgent } = await import('../src/ai-agent.js');
 
       const spinAST = new LiveSpinner();
       spinAST.start('Parallel AST scan...', { type: 'neural', color: '#00F5FF' });
@@ -3114,23 +3018,34 @@ async function executeGeneration(options, globalStart, _plugins = [], attempt = 
       });
       spinAST.succeed(`AST: ${rgbText(astResult.endpoints.length + ' endpoints', '#00FF9F')} · ${rgbText(astResult.models?.length + ' models', '#FFBE0B')} in ${astResult.duration}s`);
 
+      // Enrich scan endpoints with request-body schema inference from the
+      // dedicated analyzer (schemaFields) — gives the reasoning engine the
+      // field-level detail it needs to emit validation rules. Fully local.
+      try {
+        const { analyzeFrontend } = await import('../src/analyzer.js');
+        const richEndpoints = await analyzeFrontend(options.frontendSrcDir).catch(() => []);
+        enrichScanEndpoints(astResult, richEndpoints);
+      } catch {}
+
+      // Local reasoning pipeline — observe → analyze → plan → execute → verify.
+      // Runs entirely on-device: no API key, no network, no tokens.
       let thoughtCount = 0;
       const spin2 = new LiveSpinner();
-      spin2.start('AI Agent initialising...', { type: 'quantum', color: '#BF40FF' });
+      spin2.start('Local reasoning engine...', { type: 'quantum', color: '#BF40FF' });
       const onThought = msg => { thoughtCount++; spin2.update(`[${thoughtCount}] ${msg}`); };
-      const aiAgent = new BacklistAIAgent(apiKey, onThought);
+      const aiAgent = new BacklistAIAgent(null, onThought);
       await aiAgent.init();
 
       let existingPrisma = null;
       const prismaPath = path.join(options.projectDir, 'prisma', 'schema.prisma');
       if (await fs.pathExists(prismaPath)) existingPrisma = await fs.readFile(prismaPath, 'utf8');
 
-      const pass1Data   = await aiAgent.generateBackendBlocks(astResult.endpoints, existingPrisma);
-      const compTypes   = await extractComponentTreeTypes(options.frontendSrcDir).catch(() => []);
-      const finalBlocks = await aiAgent.verifyDryRun(pass1Data, compTypes);
+      const pass1Data   = await aiAgent.generateBackendBlocks(astResult, existingPrisma);
+      const finalBlocks = await aiAgent.verifyDryRun(pass1Data, astResult);
+      const review      = await aiAgent.reviewArchitecture(finalBlocks, options.stack);
       const deployData  = await aiAgent.generateDeploymentConfig(options.stack, astResult.endpoints);
       await aiAgent.dispose();
-      spin2.succeed(`AI complete — ${thoughtCount} reasoning steps`);
+      spin2.succeed(`Reasoning complete — ${thoughtCount} thinking steps (${review.approved ? 'architecture approved' : 'architecture review flagged'})`);
 
       options.aiBlocks = finalBlocks;
       const spinWrite = new LiveSpinner();
@@ -3146,14 +3061,14 @@ async function executeGeneration(options, globalStart, _plugins = [], attempt = 
       }
 
       await printAnimatedDashboard([
-        { label: 'Security Profile',     score: finalBlocks.aiSecurityConfig?.length > 20 ? 98 : 75, icon: '🛡️ ' },
+        { label: 'Security Profile',     score: review.score >= 75 ? 95 : 70, icon: '🛡️ ' },
         { label: 'Hexagonal Compliance', score: finalBlocks.aiDbRelations?.length    > 20 ? 99 : 80, icon: '🏛️ ' },
         { label: 'Test Coverage',        score: 87, icon: '🧪' },
         { label: 'Dependency Health',    score: 94, icon: '📦' },
         { label: 'AST Accuracy',         score: 96, icon: '⚡' },
       ]);
 
-      await printAnimatedStats('pro', startTime, {
+      await printAnimatedStats('deep', startTime, {
         endpointCount: astResult.endpoints.length,
         filesScanned : astResult.files,
         modelCount   : astResult.models?.length || 0,
@@ -3240,9 +3155,38 @@ process.on('uncaughtException', err => {
 });
 
 // ── Launch ───────────────────────────────────────────────────────────────────
-main().catch(err => {
-  process.stdout.write(SHOW);
-  console.error(rgbText(`\n  Fatal: ${err.message || err}`, '#FF006E'));
-  if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 4).join('\n')));
-  process.exit(1);
-});
+// Only auto-run when executed directly (not when imported by tests/tools).
+const IS_MAIN = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (IS_MAIN) {
+  main().catch(err => {
+    process.stdout.write(SHOW);
+    console.error(rgbText(`\n  Fatal: ${err.message || err}`, '#FF006E'));
+    if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 4).join('\n')));
+    process.exit(1);
+  });
+}
+
+// ── Exports (engine reuse by tests / integrations) ─────────────────────────
+
+/**
+ * Merge request-body schema inference (schemaFields) from src/analyzer.js
+ * into a broad UltraASTEngine scan result, keyed by method+path.
+ * Fully local — used by Deep Reasoning mode and tests.
+ * @param {object} scanResult    { endpoints: object[] } from UltraASTEngine.scan
+ * @param {object[]} richEndpoints endpoints from analyzeFrontend()
+ * @returns {object} the same scanResult object, enriched in place
+ */
+export function enrichScanEndpoints(scanResult, richEndpoints) {
+  const byKey = new Map((richEndpoints || []).map(ep =>
+    [`${String(ep.method).toUpperCase()}:${(ep.route || ep.path || '').replace(/\/+$/, '')}`, ep]
+  ));
+  scanResult.endpoints = (scanResult.endpoints || []).map(ep => {
+    const key = `${String(ep.method).toUpperCase()}:${(ep.path || ep.route || '').replace(/\/+$/, '')}`;
+    const rich = byKey.get(key);
+    return rich?.schemaFields ? { ...ep, schemaFields: rich.schemaFields, controllerName: rich.controllerName } : ep;
+  });
+  return scanResult;
+}
+
+export { UltraASTEngine, AST_ENGINE, detectProjectEnvironment, dispatchGenerator };

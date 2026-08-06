@@ -12,7 +12,7 @@ export class HTTPPageTester {
       const timer      = setTimeout(() => controller.abort(), 15_000);
       const res        = await fetch(url, {
         signal  : controller.signal,
-        headers : { 'User-Agent': 'Backlist-QA/12.0' },
+        headers : { 'User-Agent': 'Backlist-QA/11.0' },
         redirect: 'follow',
       });
       clearTimeout(timer);

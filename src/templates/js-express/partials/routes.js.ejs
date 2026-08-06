@@ -1,18 +1,36 @@
 import { Router } from 'express';
-<% endpoints.forEach(ep => { %>
-import { <%= ep.controllerName %>Controller } from '../controllers/<%= ep.controllerName %>.controller.js';
-<% }); %>
+
+<%
+  const controllers = [];
+  if (Array.isArray(endpoints)) {
+    endpoints.forEach((ep) => {
+      const c = ep.controllerName;
+      if (!c || c === 'Default' || c === 'Auth') return;
+      if (!controllers.includes(c)) controllers.push(c);
+    });
+  }
+%>
+<% controllers.forEach(ctrl => { %>
+import { <%= ctrl %>Controller } from '../controllers/<%= ctrl %>.controller.js';
+<% }) %>
 
 const router = Router();
 
-<% const grouped = {}; endpoints.forEach(ep => { if (!grouped[ep.controllerName]) grouped[ep.controllerName] = []; grouped[ep.controllerName].push(ep); }); %>
+<% const grouped = {}; (endpoints || []).forEach(ep => { const c = ep.controllerName; if (!c || c === 'Default' || c === 'Auth') return; if (!grouped[c]) grouped[c] = []; grouped[c].push(ep); }); %>
 <% Object.entries(grouped).forEach(([ctrl, eps]) => { %>
 // --- <%= ctrl %> routes ---
 <% eps.forEach(ep => {
-  const method = ep.method.toLowerCase();
-  const routePath = ep.route.replace(/^\/api/, '');
+  const method = String(ep.method || 'GET').toLowerCase();
+  const routePath = String(ep.route || ep.path || '/').replace(/^\/api/, '').replace(/{(\w+)}/g, ':$1') || '/';
+  const hasId = routePath.includes(':');
+  let handler = '';
+  if (method === 'post' && !hasId)       handler = `${ctrl}Controller.create`;
+  else if (method === 'get' && !hasId)   handler = `${ctrl}Controller.getAll`;
+  else if (method === 'get' && hasId)    handler = `${ctrl}Controller.getById`;
+  else if ((method === 'put' || method === 'patch') && hasId) handler = `${ctrl}Controller.update`;
+  else if (method === 'delete' && hasId) handler = `${ctrl}Controller.delete`;
 %>
-router.<%= method %>('<%= routePath %>', <%= ctrl %>Controller.<%= ep.functionName %>);
+router.<%= method %>('<%= routePath %>', <%= handler ? handler : '(req, res) => res.status(501).json({ message: "Not Implemented" })' %>);
 <% }); %>
 <% }); %>
 

@@ -19,7 +19,7 @@ export class RealAPIValidator {
         method,
         signal : controller.signal,
         headers: {
-          'User-Agent': 'Backlist-QA/12.0',
+          'User-Agent': 'Backlist-QA/11.0',
           'Accept'    : 'application/json, text/html, */*',
           ...options.headers,
         },

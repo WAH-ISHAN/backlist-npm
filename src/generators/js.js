@@ -73,7 +73,16 @@ function sanitizeEndpoints(endpoints) {
 // ─── Main Generator ───────────────────────────────────────────────────────────
 
 export async function generateJsProject(options) {
-  const { projectDir, projectName, frontendSrcDir, dbType, addAuth, addSeeder, extraFeatures = [] } = options;
+  const { projectDir, projectName, frontendSrcDir, ormType, addAuth, addSeeder, extraFeatures = [] } = options;
+
+  // ORM contract: CLI sends dbType = DATABASE + ormType = ORM; legacy direct
+  // calls may pass the ORM as dbType. Resolve to a single ORM discriminator.
+  const ORM = ormType || (['mongoose', 'prisma', 'sequelize', 'drizzle', 'typeorm'].includes(options.dbType) ? options.dbType : 'mongoose');
+  const PRISMA_PROVIDER = {
+    postgres: 'postgresql', mysql: 'mysql', sqlite: 'sqlite', mongodb: 'mongodb',
+  }[options.dbType] || 'postgresql';
+  const dbType = ORM; // templates receive the resolved ORM discriminator
+
   const port = 8000;
   const totalTimer = timer();
 
@@ -88,8 +97,8 @@ export async function generateJsProject(options) {
       'js-express/partials/routes.js.ejs',
       'js-express/partials/controller.js.ejs',
       'js-express/partials/service.js.ejs',
-      ...(dbType === 'mongoose' ? ['js-express/partials/model.js.ejs'] : []),
-      ...(dbType === 'prisma' ? ['js-express/partials/prisma.schema.ejs'] : []),
+      ...(ORM === 'mongoose' ? ['js-express/partials/model.js.ejs'] : []),
+      ...(ORM === 'prisma' ? ['js-express/partials/prisma.schema.ejs'] : []),
       ...(addAuth ? ['js-express/partials/auth.controller.js.ejs', 'js-express/partials/auth.middleware.js.ejs', 'js-express/partials/auth.routes.js.ejs'] : []),
       ...(addSeeder ? ['js-express/partials/seeder.js.ejs'] : []),
       ...(extraFeatures.includes('docker') ? ['js-express/partials/Dockerfile.ejs', 'js-express/partials/docker-compose.yml.ejs'] : []),
@@ -145,8 +154,8 @@ export async function generateJsProject(options) {
       ...(modelsToGenerate.size > 0 ? [
         path.join(srcDir, 'controllers'),
         path.join(srcDir, 'services'),
-        ...(dbType === 'mongoose' ? [path.join(srcDir, 'models')] : []),
-        ...(dbType === 'prisma' ? [path.join(projectDir, 'prisma')] : []),
+        ...(ORM === 'mongoose' ? [path.join(srcDir, 'models')] : []),
+        ...(ORM === 'prisma' ? [path.join(projectDir, 'prisma')] : []),
       ] : []),
       ...(addAuth ? [path.join(srcDir, 'middleware')] : []),
       ...(addSeeder ? [path.join(projectDir, 'scripts')] : []),
@@ -164,8 +173,8 @@ export async function generateJsProject(options) {
     const pkgTpl = await fs.readFile(getTemplatePath('js-express/partials/package.json.ejs'), 'utf-8');
     const packageJsonContent = JSON.parse(ejs.render(pkgTpl, { projectName }));
 
-    if (dbType === 'mongoose') packageJsonContent.dependencies.mongoose = '^7.6.3';
-    if (dbType === 'prisma') {
+    if (ORM === 'mongoose') packageJsonContent.dependencies.mongoose = '^7.6.3';
+    if (ORM === 'prisma') {
       packageJsonContent.dependencies['@prisma/client'] = '^5.6.0';
       packageJsonContent.devDependencies.prisma = '^5.6.0';
     }
@@ -204,7 +213,7 @@ export async function generateJsProject(options) {
     });
 
     // Models
-    if (dbType === 'mongoose') {
+    if (ORM === 'mongoose') {
       for (const [modelName, modelData] of modelsToGenerate.entries()) {
         renderTasks.push({
           templatePath: getTemplatePath('js-express/partials/model.js.ejs'),
@@ -212,7 +221,7 @@ export async function generateJsProject(options) {
           data: { modelName, fields: modelData.fields || [] },
         });
       }
-    } else if (dbType === 'prisma') {
+    } else if (ORM === 'prisma') {
       renderTasks.push({
         templatePath: getTemplatePath('js-express/partials/prisma.schema.ejs'),
         outPath: path.join(projectDir, 'prisma', 'schema.prisma'),
@@ -288,8 +297,8 @@ export async function generateJsProject(options) {
     let serverContent = await fs.readFile(path.join(srcDir, 'server.js'), 'utf-8');
 
     const dbImport =
-      dbType === 'mongoose' ? "\nimport { connectDB } from './db.js';\nconnectDB();\n"
-      : dbType === 'prisma' ? "\nimport { prisma } from './db.js';\n"
+      ORM === 'mongoose' ? "\nimport { connectDB } from './db.js';\nconnectDB();\n"
+      : ORM === 'prisma' ? "\nimport { prisma } from './db.js';\n"
       : '';
 
     const swaggerInject = extraFeatures.includes('swagger')
@@ -317,16 +326,20 @@ export async function generateJsProject(options) {
 
     console.log(chalk.gray(`     npm install done. ${step7()}`));
 
-    if (dbType === 'prisma') {
-      await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
-        attempts: 2, baseDelay: 500, label: 'prisma generate',
-      });
+    if (ORM === 'prisma') {
+      try {
+        await withRetry(() => execa('npx', ['prisma', 'generate'], { cwd: projectDir }), {
+          attempts: 2, baseDelay: 500, label: 'prisma generate',
+        });
+      } catch (err) {
+        console.log(chalk.yellow(`  [WARN] prisma generate failed (${err.message?.slice(0, 80)}) — schema.prisma was still written; run \`npx prisma generate\` later.`));
+      }
     }
 
     // ── Step 8: .env.example ───────────────────────────────────────────────────
     let envContent = `PORT=${port}\n`;
-    if (dbType === 'mongoose') envContent += `MONGO_URI=mongodb://127.0.0.1:27017/${projectName}\n`;
-    if (dbType === 'prisma') envContent += `DATABASE_URL="postgresql://user:password@localhost:5432/${projectName}?schema=public"\n`;
+    if (ORM === 'mongoose') envContent += `MONGO_URI=mongodb://127.0.0.1:27017/${projectName}\n`;
+    if (ORM === 'prisma') envContent += `DATABASE_URL="postgresql://user:password@localhost:5432/${projectName}?schema=public"\n`;
     if (addAuth) envContent += 'JWT_SECRET=your_super_secret_jwt_key_12345\nJWT_EXPIRES_IN=5h\n';
 
     await fs.writeFile(path.join(projectDir, '.env.example'), envContent);

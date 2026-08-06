@@ -1,4 +1,4 @@
-<%- dbType === 'prisma' ? "import { prisma } from '../../infrastructure/adapters/database';" : "import " + modelName + " from '../../domain/models/" + modelName + ".model';" %>
+<%- dbType === 'prisma' ? "import { prisma } from '../../server';" : "import " + modelName + " from '../../domain/models/" + modelName + ".model';" %>
 
 <%- typeof aiDbRelations !== 'undefined' ? aiDbRelations : '// Default DB Relations' %>
 

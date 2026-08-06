@@ -1,609 +1,767 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  Backlist AI Agent — ai-agent.js  v8.0
-//  Production-grade AI orchestration layer
-//  Copyright (c) W.A.H.ISHAN — MIT License
+//  Backlist Reasoning Engine — ai-agent.js  v11.0
+//  Fully-local, deterministic "thinking pipeline" (no external AI API).
 //
-//  NEW in v8.0:
-//  ✦ Streaming support with token-level callbacks
-//  ✦ Exponential-backoff retry with jitter
-//  ✦ Circuit breaker pattern (auto open/close/half-open)
-//  ✦ Multi-model fallback chain
-//  ✦ Structured output validation with Zod
-//  ✦ Prompt caching (content-hash keyed in-process cache)
-//  ✦ Token usage tracking & budget enforcement
-//  ✦ Parallel multi-pass execution with Promise.all
-//  ✦ Thought/trace event emitter (EventEmitter-based)
-//  ✦ Graceful shutdown & resource cleanup
+//  Implements a Claude-style reasoning loop entirely in code:
+//
+//      OBSERVE  → collect raw AST signals (endpoints, forms, payloads, auth)
+//      ANALYZE  → derive models, field types, relations, security needs
+//      PLAN     → decide what to generate (schema, validation, relations)
+//      EXECUTE  → emit deterministic code blocks for every decision
+//      VERIFY   → cross-check output against the observed AST, self-heal gaps
+//      REFLECT  → architecture review + recommendations
+//
+//  Zero network calls, zero API keys, zero tokens consumed. Every step emits
+//  a "thought" event so the CLI can show the reasoning trail to the user.
+//
+//  Copyright (c) W.A.H.ISHAN — MIT License
 // ═══════════════════════════════════════════════════════════════════════════
 
-import Together from 'together-ai';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 
-// ── Constants ─────────────────────────────────────────────────────────────
+// ── Version ────────────────────────────────────────────────────────────────
 
-const MODEL_CHAIN = [
-  'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',   // primary
-  'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo',        // fallback 1
-  'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo',         // fallback 2 (fast)
-];
+export const ENGINE_VERSION = '11.0.0';
 
-const DEFAULT_MAX_TOKENS   = 4096;
-const DEFAULT_TEMPERATURE  = 0.2;
-const MAX_RETRIES          = 4;
-const BASE_RETRY_DELAY_MS  = 500;
-const CIRCUIT_OPEN_MS      = 30_000;   // 30s cool-down
-const CIRCUIT_FAILURE_THRESHOLD = 5;
-const CACHE_MAX_ENTRIES    = 128;
+// ── Field type → Prisma scalar mapping ─────────────────────────────────────
 
-// ── Prompt-response cache (LRU-ish, capped) ───────────────────────────────
+const PRISMA_TYPE_MAP = {
+  String:  'String',
+  Email:   'String   @unique',
+  Number:  'Float',
+  Integer: 'Int',
+  Boolean: 'Boolean',
+  Date:    'DateTime',
+  UUID:    'String   @unique',
+  Array:   'Json',
+  Object:  'Json',
+  Null:    'Json?',
+  Enum:    'String',
+};
 
-class PromptCache {
-  #store = new Map();
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 
-  key(systemPrompt, userPrompt, modelName) {
-    return createHash('sha256')
-      .update(`${modelName}::${systemPrompt}::${userPrompt}`)
-      .digest('hex')
-      .slice(0, 24);
-  }
+// ── Small deterministic helpers ────────────────────────────────────────────
 
-  get(k) { return this.#store.get(k) ?? null; }
-
-  set(k, v) {
-    if (this.#store.size >= CACHE_MAX_ENTRIES) {
-      // evict oldest
-      this.#store.delete(this.#store.keys().next().value);
-    }
-    this.#store.set(k, v);
-  }
-
-  invalidate(k) { this.#store.delete(k); }
-  clear()       { this.#store.clear(); }
-  get size()    { return this.#store.size; }
+function toTitleCase(str) {
+  if (!str) return 'Default';
+  return String(str)
+    .replace(/[-_]+(\w)/g, (_, c) => c.toUpperCase())
+    .replace(/^\w/, c => c.toUpperCase())
+    .replace(/[^a-zA-Z0-9]/g, '');
 }
 
-// ── Circuit Breaker ────────────────────────────────────────────────────────
+function singularize(word) {
+  if (!word) return word;
+  if (word.endsWith('ies')) return word.slice(0, -3) + 'y';
+  if (/ses$|xes$|zes$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
 
-class CircuitBreaker {
-  #state = 'CLOSED'; // CLOSED | OPEN | HALF_OPEN
-  #failures = 0;
-  #openedAt = 0;
+function normalizeRoute(p) {
+  return String(p ?? '')
+    .replace(/\{[^}]+\}/g, m => `:${m.slice(1, -1)}`)
+    .replace(/\/+/g, '/')
+    .replace(/\/$/, '') || '/';
+}
 
-  get state() { return this.#state; }
+function stripQuery(p) {
+  return String(p ?? '').split('?')[0];
+}
 
-  recordSuccess() {
-    this.#failures = 0;
-    this.#state = 'CLOSED';
+function deriveControllerName(urlValue) {
+  const apiPath = stripQuery(urlValue ?? '/');
+  const parts = apiPath.split('/').filter(Boolean);
+  const apiIdx = parts.indexOf('api');
+  let seg = null;
+  if (apiIdx >= 0) {
+    seg = parts[apiIdx + 1] ?? null;
+    if (seg && /^v\d+$/i.test(seg)) seg = parts[apiIdx + 2] ?? seg;
+  } else {
+    seg = parts[0] ?? null;
   }
+  return toTitleCase(seg);
+}
 
-  recordFailure() {
-    this.#failures++;
-    if (this.#failures >= CIRCUIT_FAILURE_THRESHOLD) {
-      this.#state = 'OPEN';
-      this.#openedAt = Date.now();
-    }
-  }
+function fieldNameLooksLike(key) {
+  const k = String(key).toLowerCase();
+  if (/email/i.test(k)) return 'Email';
+  if (/^(is|has|can|should|enabled|active|visible|flag|published|verified|confirmed)/i.test(k)) return 'Boolean';
+  if (/(price|amount|count|qty|quantity|age|rating|score|total|stock|balance|year|zip|phone|latitude|longitude)/i.test(k)) return 'Number';
+  if (/date|time|at$|birthday|expir|createdAt|updatedAt|deletedAt/i.test(k)) return 'Date';
+  if (/id$|uuid|guid/i.test(k)) return 'UUID';
+  if (/s$|list|items|tags|ids|array/i.test(k)) return 'Array';
+  return 'String';
+}
 
-  allowRequest() {
-    if (this.#state === 'CLOSED')     return true;
-    if (this.#state === 'HALF_OPEN')  return true;
-    if (this.#state === 'OPEN') {
-      if (Date.now() - this.#openedAt >= CIRCUIT_OPEN_MS) {
-        this.#state = 'HALF_OPEN';
-        return true;
-      }
-      return false;
-    }
+// ── Normalize mixed AST input shapes ───────────────────────────────────────
+// The CLI can hand us either a bare endpoint array (from src/analyzer.js) or
+// the full UltraASTEngine scan result ({ endpoints, forms, payloads, ... }).
+// We fold everything into one normalized view so downstream reasoning only
+// ever sees one shape.
+
+function normalizeEndpoints(input) {
+  const raw =
+    Array.isArray(input) ? input :
+    (input && Array.isArray(input.endpoints)) ? input.endpoints :
+    (input && Array.isArray(input.astResult?.endpoints)) ? input.astResult.endpoints : [];
+
+  const enriched = (raw || []).map(ep => {
+    const rawPath = stripQuery(ep.path || ep.route || '/');
+    const route = normalizeRoute(rawPath);
+    const method = String(ep.method || 'GET').toUpperCase();
+    const controllerName = ep.controllerName || deriveControllerName(rawPath);
+    const schemaFields = ep.schemaFields || ep.requestBody?.fields || null;
+    return {
+      ...ep,
+      path: rawPath,
+      route,
+      method: HTTP_METHODS.has(method) ? method : 'GET',
+      controllerName,
+      schemaFields,
+    };
+  });
+
+  // Deduplicate by method+route so double-scanned sources don't skew counts.
+  const seen = new Set();
+  return enriched.filter(ep => {
+    const key = `${ep.method}:${ep.route}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
-  }
+  });
 }
 
-// ── Token budget tracker ───────────────────────────────────────────────────
-
-class TokenBudget {
-  #used = 0;
-  #limit;
-
-  constructor(limit = Infinity) { this.#limit = limit; }
-
-  record(tokens) { this.#used += tokens; }
-  get used()     { return this.#used; }
-  get limit()    { return this.#limit; }
-  get remaining(){ return Math.max(0, this.#limit - this.#used); }
-  isExhausted()  { return this.#used >= this.#limit; }
-  reset()        { this.#used = 0; }
+function collectForms(input) {
+  if (Array.isArray(input)) return [];
+  return (input?.forms || []).map(f => ({ type: f.type || 'generic', fields: f.fields || [] }));
 }
 
-// ── Structured output validator ────────────────────────────────────────────
-
-function validateStructuredOutput(raw, shape) {
-  if (!shape) return { valid: true, data: raw };
-
-  const missing = [];
-  for (const key of Object.keys(shape)) {
-    if (!(key in raw)) missing.push(key);
-  }
-  if (missing.length) {
-    return { valid: false, missing, data: raw };
-  }
-  return { valid: true, data: raw };
+function collectAuthSignals(input) {
+  if (Array.isArray(input)) return [];
+  return input?.authSignals || [];
 }
 
-// ── JSON extraction helper ────────────────────────────────────────────────
+// ── Model inference (deterministic) ────────────────────────────────────────
 
-function extractJSON(text) {
-  // Try direct parse first
-  try { return JSON.parse(text); } catch {}
+function inferModels(endpoints, forms) {
+  const models = new Map();
 
-  // Strip markdown fences
-  const patterns = [
-    /```json\s*([\s\S]*?)```/,
-    /```\s*([\s\S]*?)```/,
-    /\{[\s\S]*\}/,
-  ];
-  for (const p of patterns) {
-    const m = text.match(p);
-    if (m) {
-      const candidate = m[1] ?? m[0];
-      try { return JSON.parse(candidate.trim()); } catch {}
+  const ensure = (name) => {
+    if (!models.has(name)) models.set(name, { name, fields: new Map(), sources: new Set(), endpoints: [] });
+    return models.get(name);
+  };
+
+  for (const ep of endpoints) {
+    const name = ep.controllerName || 'Default';
+    const m = ensure(name);
+    m.endpoints.push({ method: ep.method, route: ep.route, path: ep.path });
+    if (ep.sourceFile) m.sources.add(ep.sourceFile);
+
+    if (ep.schemaFields && typeof ep.schemaFields === 'object') {
+      for (const [k, t] of Object.entries(ep.schemaFields)) {
+        if (!m.fields.has(k)) m.fields.set(k, t || fieldNameLooksLike(k));
+      }
+    }
+
+    // A body-less endpoint still gets sensible fields from its path params.
+    for (const param of (ep.pathParams || [])) {
+      if (!m.fields.has(param)) m.fields.set(param, fieldNameLooksLike(param));
     }
   }
-  throw new Error('Could not extract valid JSON from model response');
+
+  // Fold form fields into matching models (by form type or file name).
+  for (const form of forms) {
+    const byType = ensure(toTitleCase(singularize(form.type)));
+    for (const field of (form.fields || [])) {
+      if (!byType.fields.has(field)) byType.fields.set(field, fieldNameLooksLike(field));
+    }
+  }
+
+  return [...models.values()].map(m => ({
+    name: m.name,
+    fields: Object.fromEntries(m.fields),
+    sources: [...m.sources],
+    endpoints: m.endpoints,
+  }));
 }
 
-// ── Sleep with jitter ─────────────────────────────────────────────────────
+// ── Relation inference from nested routes ──────────────────────────────────
 
-function sleepJitter(attempt) {
-  const base = BASE_RETRY_DELAY_MS * Math.pow(2, attempt);
-  const jitter = Math.random() * base * 0.3;
-  return new Promise(r => setTimeout(r, base + jitter));
+function inferRelations(endpoints) {
+  const seen = new Set();
+  const rels = [];
+
+  for (const ep of endpoints) {
+    const segments = (ep.route || ep.path || '').split('/').filter(Boolean);
+    for (let i = 0; i < segments.length - 2; i++) {
+      const parent = segments[i];
+      const param  = segments[i + 1];
+      const child  = segments[i + 2];
+      if (parent === 'api' || /^v\d+$/i.test(parent) || !param.startsWith(':')) continue;
+      const parentName = toTitleCase(singularize(parent));
+      const childName  = toTitleCase(singularize(child));
+      if (!parentName || !childName || parentName === childName) continue;
+      const key = `${parentName}:${childName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rels.push({
+        parent: parentName,
+        child: childName,
+        type: 'oneToMany',
+        foreignKey: `${parentName.charAt(0).toLowerCase()}${parentName.slice(1)}Id`,
+      });
+    }
+  }
+  return rels;
+}
+
+function detectAuthNeeds(endpoints, signals) {
+  const authish = signals.length > 0 || endpoints.some(ep =>
+    /auth|login|logout|register|signin|signup|refresh|token|session/i.test(ep.route)
+  );
+  return {
+    jwt: authish,
+    roles: signals.flatMap(s => s.roles || []),
+    providers: signals.flatMap(s => s.providers || []),
+  };
+}
+
+// ── Code-block builders (all deterministic, all local) ─────────────────────
+
+function buildPrismaSchema(models, relations, existingSchema) {
+  const header = `// Auto-generated by Backlist Reasoning Engine v${ENGINE_VERSION}\n// Source: deterministic AST analysis — no AI API involved\n\ngenerator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "postgresql"\n  url      = env("DATABASE_URL")\n}\n\n`;
+
+  // When a schema already exists we keep it and only append missing models.
+  if (existingSchema) {
+    const missing = models.filter(m => !new RegExp(`model\\s+${m.name}\\b`).test(existingSchema));
+    if (missing.length === 0) return existingSchema;
+    return existingSchema.replace(/\n*$/, '\n') + missing.map(m => renderPrismaModel(m, relations)).join('\n');
+  }
+
+  if (models.length === 0) return `${header}// No models could be inferred from the scanned frontend.\n`;
+  return header + models.map(m => renderPrismaModel(m, relations)).join('\n');
+}
+
+function renderPrismaModel(model, relations) {
+  const name = model.name;
+  const related = relations.filter(r => r.parent === name);
+
+  let out = `model ${name} {\n`;
+  out += `  id        String   @id @default(cuid())\n`;
+
+  const fields = Object.entries(model.fields || {});
+  if (fields.length === 0) {
+    out += `  name      String?\n`;
+    out += `  data      Json?\n`;
+  } else {
+    for (const [key, type] of fields) {
+      const prismaType = PRISMA_TYPE_MAP[type] || PRISMA_TYPE_MAP[fieldNameLooksLike(key)];
+      const isEmail = prismaType.includes('@unique');
+      out += `  ${key.padEnd(12)} ${prismaType}${isEmail ? '' : ''}\n`;
+    }
+  }
+
+  for (const rel of related) {
+    out += `  ${rel.child.toLowerCase()}s  ${rel.child}[]\n`;
+  }
+
+  out += `  createdAt DateTime @default(now())\n`;
+  out += `  updatedAt DateTime @updatedAt\n`;
+  out += `\n  @@map("${name.toLowerCase()}s")\n`;
+  out += `}\n\n`;
+  return out;
+}
+
+function buildValidationLogic(endpoints) {
+  const writeEndpoints = endpoints.filter(ep => ['POST', 'PUT', 'PATCH'].includes(ep.method));
+  if (writeEndpoints.length === 0) {
+    return `// No write endpoints detected — validation middleware not required for this model.\n`;
+  }
+
+  const requiredSets = writeEndpoints.map(ep =>
+    (ep.schemaFields ? Object.keys(ep.schemaFields) : []).filter(k => !/^(id|createdAt|updatedAt)$/.test(k))
+  );
+  const required = [...new Set(requiredSets.flat())];
+
+  // Write endpoints whose body shape is unknown (e.g. generic `[JSON body]`
+  // markers from the broad scanner) still get a type-checking validator —
+  // the required-field list simply stays empty for them.
+  const unknownShape = writeEndpoints.filter(ep => !ep.schemaFields).length;
+
+  const fields = [...new Set(required)];
+  const rules = fields.map(f => {
+    const t = fieldNameLooksLike(f);
+    if (t === 'Email')     return `    if (payload.${f} !== undefined && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(payload.${f}))) errors.push('Field "${f}" must be a valid email');`;
+    if (t === 'Number')    return `    if (payload.${f} !== undefined && typeof payload.${f} !== 'number') errors.push('Field "${f}" must be a number');`;
+    if (t === 'Boolean')   return `    if (payload.${f} !== undefined && typeof payload.${f} !== 'boolean') errors.push('Field "${f}" must be a boolean');`;
+    if (t === 'UUID')      return `    if (payload.${f} !== undefined && typeof payload.${f} !== 'string') errors.push('Field "${f}" must be a string id');`;
+    return `    if (payload.${f} !== undefined && typeof payload.${f} !== 'string') errors.push('Field "${f}" must be a string');`;
+  }).join('\n');
+
+  const requiredList = JSON.stringify(required);
+  const unknownNote = unknownShape > 0
+    ? `\n// Note: ${unknownShape} write endpoint(s) had no observable body shape — add explicit field rules there.`
+    : '';
+
+  return `// ── Auto-generated validation rules (Backlist Reasoning Engine v${ENGINE_VERSION}) ──${unknownNote}\n` +
+`export function validatePayload(payload: Record<string, unknown>): string[] {\n` +
+`  const errors: string[] = [];\n` +
+`  const required: string[] = ${requiredList};\n` +
+`  for (const key of required) {\n` +
+`    if (payload[key] === undefined || payload[key] === null || payload[key] === '') {\n` +
+`      errors.push(\`Field '\${key}' is required\`);\n` +
+`    }\n` +
+`  }\n` +
+rules +
+`\n  return errors;\n}\n`;
+}
+
+function buildSecurityConfig(auth) {
+  const lines = [
+    `// ── Auto-generated security configuration (Backlist Reasoning Engine v${ENGINE_VERSION}) ──`,
+    `// Helmet + CORS + rate limiting are wired by the server bootstrap.`,
+    `export function sanitizePayload(payload: Record<string, unknown>): Record<string, unknown> {`,
+    `  const out: Record<string, unknown> = {};`,
+    `  for (const [key, value] of Object.entries(payload || {})) {`,
+    `    if (typeof value === 'string') {`,
+    `      out[key] = value.replace(/<[^>]*>/g, '').replace(/javascript:/gi, '').trim();`,
+    `    } else {`,
+    `      out[key] = value;`,
+    `    }`,
+    `  }`,
+    `  return out;`,
+    `}`,
+  ];
+
+  if (auth.jwt) {
+    lines.push('');
+    lines.push(`// JWT auth was detected in the frontend — protect state-changing routes with the JWT middleware.`);
+    lines.push(`export function hasRole(payload: Record<string, unknown>, role: string): boolean {`);
+    lines.push(`  return (payload as { role?: string })?.role === role;`);
+    lines.push(`}`);
+  }
+
+  return lines.join('\n');
+}
+
+function buildDbRelations(relations) {
+  if (relations.length === 0) {
+    return `// No nested-route relations detected — this repository stands alone.\n`;
+  }
+  const lines = [
+    `// ── Auto-generated relation map (Backlist Reasoning Engine v${ENGINE_VERSION}) ──`,
+    `// Derived from nested routes such as /api/parents/:id/children`,
+    `export interface RelationMap {`,
+    `  parent: string;`,
+    `  child: string;`,
+    `  foreignKey: string;`,
+    `}`,
+    ``,
+    `export const RELATIONS: RelationMap[] = [`,
+  ];
+  for (const r of relations) {
+    lines.push(`  { parent: '${r.parent}', child: '${r.child}', foreignKey: '${r.foreignKey}' },`);
+  }
+  lines.push(`];`);
+  lines.push('');
+  lines.push(`export function findRelationsFor(model: string): RelationMap[] {`);
+  lines.push(`  return RELATIONS.filter(r => r.parent === model || r.child === model);`);
+  lines.push(`}`);
+  return lines.join('\n');
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  BacklistAIAgent
+//  BacklistAIAgent — local reasoning engine
+//  API-compatible with the previous AI-backed agent, but 100% local.
 // ══════════════════════════════════════════════════════════════════════════
 
 export class BacklistAIAgent extends EventEmitter {
-  #together      = null;
-  #cache         = new PromptCache();
-  #circuit       = new CircuitBreaker();
-  #tokenBudget   = null;
-  #disposed      = false;
-  #activeStreams  = new Set();
+  #disposed = false;
+  #stats = {
+    observedEndpoints: 0,
+    modelsInferred: 0,
+    relationsFound: 0,
+    issuesFound: 0,
+    selfHeals: 0,
+    verifyRuns: 0,
+  };
 
   /**
-   * @param {string}   apiKey
-   * @param {Function} [onThought]   Legacy callback — still supported
-   * @param {object}   [options]
-   * @param {number}   [options.tokenBudget]      Hard cap on total tokens used
-   * @param {boolean}  [options.cacheEnabled]     Enable prompt caching (default: true)
-   * @param {number}   [options.temperature]      Override default temperature
+   * @param {string|null} [apiKey]   Kept for backward compatibility — NEVER used.
+   * @param {Function}    [onThought] Legacy callback — also emitted as 'thought' event.
+   * @param {object}      [options]  Reserved for future tuning.
    */
-  constructor(apiKey, onThought, options = {}) {
+  constructor(apiKey = null, onThought, options = {}) {
     super();
-
-    this.apiKey      = apiKey;
-    this.modelName   = MODEL_CHAIN[0];
-    this.temperature = options.temperature ?? DEFAULT_TEMPERATURE;
-    this.cacheEnabled = options.cacheEnabled ?? true;
-
-    this.#tokenBudget = new TokenBudget(options.tokenBudget ?? Infinity);
-
-    // Legacy thought callback → also emit as event
-    if (typeof onThought === 'function') {
-      this.on('thought', onThought);
-    }
+    if (onThought && typeof onThought === 'function') this.on('thought', onThought);
+    this.#thought(`[BOOT] Backlist Reasoning Engine v${ENGINE_VERSION} — fully local, no API key required`);
+    this.#thought(`[BOOT] Note: apiKey parameter ignored by design (${apiKey ? 'received' : 'not provided'})`);
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
 
   async init() {
     this.#assertNotDisposed();
-    this.#thought('[INIT] Initializing Together AI runtime…');
-
-    try {
-      this.#together = new Together({ apiKey: this.apiKey });
-      this.#thought(`[INIT] Connected — primary model: ${this.modelName}`);
-      this.#thought(`[INIT] Token budget: ${this.#tokenBudget.limit === Infinity ? '∞' : this.#tokenBudget.limit}`);
-      this.emit('ready');
-    } catch (err) {
-      throw new Error(`Together AI initialization failed: ${err.message}`);
-    }
+    this.#thought('[INIT] Runtime ready — zero external dependencies, zero tokens');
+    this.emit('ready');
+    return true;
   }
 
   async dispose() {
     if (this.#disposed) return;
-    this.#thought('[SHUTDOWN] Disposing agent resources…');
-
-    // Cancel any active streams
-    for (const controller of this.#activeStreams) {
-      try { controller.abort(); } catch {}
-    }
-    this.#activeStreams.clear();
-    this.#cache.clear();
+    this.#thought(`[SHUTDOWN] Final stats — ${this.#stats.selfHeals} self-heal(s), ${this.#stats.issuesFound} issue(s) caught by verification`);
     this.#disposed = true;
     this.emit('disposed');
     this.removeAllListeners();
   }
 
-  // ── Core model call with retry + circuit breaker + multi-model fallback ──
+  // ── OBSERVE + ANALYZE ────────────────────────────────────────────────────
 
-  async promptModel(systemPrompt, userPrompt, opts = {}) {
+  #analyze(astJsonData) {
     this.#assertNotDisposed();
 
-    if (this.#tokenBudget.isExhausted()) {
-      throw new Error(`Token budget exhausted (used: ${this.#tokenBudget.used})`);
+    const endpoints = normalizeEndpoints(astJsonData);
+    const forms     = collectForms(astJsonData);
+    const signals   = collectAuthSignals(astJsonData);
+
+    this.#stats.observedEndpoints = endpoints.length;
+
+    this.#thought(`[OBSERVE] Received ${endpoints.length} endpoint(s) + ${forms.length} form(s) + ${signals.length} auth signal(s)`);
+
+    const models    = inferModels(endpoints, forms);
+    const relations = inferRelations(endpoints);
+    const auth      = detectAuthNeeds(endpoints, signals);
+
+    this.#stats.modelsInferred = models.length;
+    this.#stats.relationsFound = relations.length;
+
+    this.#thought(`[ANALYZE] Inferred ${models.length} model(s) from controller names, payloads and forms`);
+    if (relations.length > 0) {
+      this.#thought(`[ANALYZE] Detected ${relations.length} parent/child relation(s): ${relations.map(r => `${r.parent}→${r.child}`).join(', ')}`);
+    }
+    if (auth.jwt) {
+      this.#thought(`[ANALYZE] Auth flow detected${auth.roles.length ? ` with roles: ${auth.roles.join(', ')}` : ''} — generating JWT guard guidance`);
     }
 
-    const {
-      maxTokens    = DEFAULT_MAX_TOKENS,
-      temperature  = this.temperature,
-      expectJSON   = false,
-      outputShape  = null,
-      bypassCache  = false,
-      modelOverride = null,
-    } = opts;
-
-    const modelChain = modelOverride ? [modelOverride] : MODEL_CHAIN;
-
-    // Cache lookup
-    if (this.cacheEnabled && !bypassCache) {
-      const cacheKey = this.#cache.key(systemPrompt, userPrompt, modelChain[0]);
-      const cached = this.#cache.get(cacheKey);
-      if (cached) {
-        this.#thought('[CACHE] Cache hit — skipping API call');
-        this.emit('cache:hit', { key: cacheKey });
-        return cached;
-      }
-    }
-
-    let lastError;
-
-    for (const model of modelChain) {
-      if (!this.#circuit.allowRequest()) {
-        this.#thought(`[CIRCUIT] Circuit OPEN — cooling down ${CIRCUIT_OPEN_MS / 1000}s`);
-        throw new Error('Circuit breaker is OPEN — too many consecutive failures');
-      }
-
-      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-        try {
-          if (attempt > 0) {
-            this.#thought(`[RETRY] Attempt ${attempt + 1}/${MAX_RETRIES + 1} for model ${model}…`);
-            await sleepJitter(attempt - 1);
-          }
-
-          const response = await this.#together.chat.completions.create({
-            model,
-            max_tokens: maxTokens,
-            temperature,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user',   content: userPrompt   },
-            ],
-          });
-
-          const content = response.choices[0].message.content;
-          const usage   = response.usage ?? {};
-
-          // Track tokens
-          if (usage.total_tokens) {
-            this.#tokenBudget.record(usage.total_tokens);
-            this.emit('tokens:used', {
-              model,
-              prompt:     usage.prompt_tokens     ?? 0,
-              completion: usage.completion_tokens  ?? 0,
-              total:      usage.total_tokens        ?? 0,
-              budgetUsed: this.#tokenBudget.used,
-            });
-          }
-
-          this.#circuit.recordSuccess();
-
-          // Parse + validate JSON if requested
-          let result = content;
-          if (expectJSON) {
-            const parsed = extractJSON(content);
-            if (outputShape) {
-              const validation = validateStructuredOutput(parsed, outputShape);
-              if (!validation.valid) {
-                this.#thought(`[WARN] Output missing keys: ${validation.missing.join(', ')} — using partial result`);
-                this.emit('validation:partial', { missing: validation.missing });
-              }
-            }
-            result = parsed;
-          }
-
-          // Cache the result
-          if (this.cacheEnabled && !bypassCache) {
-            const cacheKey = this.#cache.key(systemPrompt, userPrompt, model);
-            this.#cache.set(cacheKey, result);
-          }
-
-          return result;
-
-        } catch (err) {
-          lastError = err;
-          this.#circuit.recordFailure();
-
-          const isRetryable = this.#isRetryableError(err);
-          this.#thought(`[ERROR] ${model} attempt ${attempt + 1}: ${err.message}`);
-          this.emit('error:attempt', { model, attempt, error: err.message, retryable: isRetryable });
-
-          if (!isRetryable || attempt === MAX_RETRIES) break;
-        }
-      }
-
-      this.#thought(`[FALLBACK] Switching to next model in chain…`);
-      this.emit('model:fallback', { from: model });
-    }
-
-    throw new Error(`All models failed after retries. Last error: ${lastError?.message}`);
+    return { endpoints, models, relations, auth };
   }
 
-  // ── Streaming call ────────────────────────────────────────────────────────
-
-  async promptModelStream(systemPrompt, userPrompt, onChunk, opts = {}) {
-    this.#assertNotDisposed();
-
-    const { maxTokens = DEFAULT_MAX_TOKENS, temperature = this.temperature } = opts;
-
-    this.#thought('[STREAM] Starting streaming response…');
-
-    const controller = new AbortController();
-    this.#activeStreams.add(controller);
-
-    try {
-      const stream = await this.#together.chat.completions.create({
-        model: this.modelName,
-        max_tokens: maxTokens,
-        temperature,
-        stream: true,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user',   content: userPrompt   },
-        ],
-      });
-
-      let fullContent = '';
-      for await (const chunk of stream) {
-        if (controller.signal.aborted) break;
-        const delta = chunk.choices[0]?.delta?.content ?? '';
-        if (delta) {
-          fullContent += delta;
-          onChunk(delta, fullContent);
-          this.emit('stream:chunk', { delta, fullContent });
-        }
-      }
-
-      this.emit('stream:done', { fullContent });
-      return fullContent;
-
-    } finally {
-      this.#activeStreams.delete(controller);
-    }
-  }
-
-  // ── Pass 1: Generate code blocks (parallel sub-tasks) ────────────────────
+  // ── PLAN + EXECUTE (Pass 1: blocks) ─────────────────────────────────────
 
   async generateBackendBlocks(astJsonData, existingSchemaContent = null) {
     this.#assertNotDisposed();
-    this.#thought(`[PASS-1] Analyzing ${astJsonData.length} AST endpoints…`);
+    const { endpoints, models, relations, auth } = this.#analyze(astJsonData);
 
-    const schemaDirective = existingSchemaContent
-      ? `An existing schema exists. Output an SQL Migration Script for changes only, plus the updated model definitions.`
-      : `Generate a comprehensive Prisma schema (schema.prisma). Infer many-to-many relationships, apply composite indexes, and add @@map decorators.`;
+    this.#thought(`[PLAN] Blocks to emit: prismaSchema, aiValidationLogic, aiSecurityConfig, aiDbRelations`);
+    this.#thought(`[EXECUTE] Building ${models.length} Prisma model(s), validation for ${endpoints.filter(e => ['POST','PUT','PATCH'].includes(e.method)).length} write endpoint(s)`);
 
-    // Run all four generation tasks in parallel for speed
-    const [securityResult, validationResult, dbResult, schemaResult] = await Promise.all([
+    const prismaSchema     = buildPrismaSchema(models, relations, existingSchemaContent);
+    const aiValidationLogic = buildValidationLogic(endpoints);
+    const aiSecurityConfig  = buildSecurityConfig(auth);
+    const aiDbRelations     = buildDbRelations(relations);
 
-      // Security config
-      this.promptModel(
-        `You are an expert Node.js security architect. Output ONLY raw JSON — no markdown, no explanation.`,
-        `Generate aiSecurityConfig for these endpoints: ${JSON.stringify(astJsonData.map(e => ({ method: e.method, route: e.route })), null, 2)}
-Output: { "aiSecurityConfig": "string of middleware code" }`,
-        { expectJSON: true, outputShape: { aiSecurityConfig: '' } }
-      ),
+    this.#thought('[VERIFY] Blocks assembled — no external confirmation needed (deterministic output)');
+    this.emit('blocks:generated', {
+      models: models.map(m => m.name),
+      relations: relations.length,
+    });
 
-      // Validation logic
-      this.promptModel(
-        `You are a Zod/Joi validation expert. Output ONLY raw JSON — no markdown, no explanation.`,
-        `Generate aiValidationLogic for these schema shapes: ${JSON.stringify(astJsonData.map(e => e.schemaFields), null, 2)}
-Output: { "aiValidationLogic": "string of Zod middleware code" }`,
-        { expectJSON: true, outputShape: { aiValidationLogic: '' } }
-      ),
-
-      // DB relations
-      this.promptModel(
-        `You are a database architect specializing in Prisma. Output ONLY raw JSON — no markdown, no explanation.`,
-        `Generate aiDbRelations (Prisma repository classes) for: ${JSON.stringify(astJsonData.map(e => e.controllerName), null, 2)}
-Output: { "aiDbRelations": "string of repository code" }`,
-        { expectJSON: true, outputShape: { aiDbRelations: '' } }
-      ),
-
-      // Prisma schema
-      this.promptModel(
-        `You are a database schema designer. ${schemaDirective} Output ONLY raw JSON — no markdown, no explanation.`,
-        `AST data: ${JSON.stringify(astJsonData, null, 2)}
-Output: { "prismaSchema": "string of schema.prisma content" }`,
-        { expectJSON: true, outputShape: { prismaSchema: '' } }
-      ),
-    ]);
-
-    this.#thought('[PASS-1] All parallel sub-tasks completed');
-
-    return {
-      prismaSchema:       schemaResult?.prismaSchema      ?? '// Schema generation failed',
-      aiSecurityConfig:   securityResult?.aiSecurityConfig ?? '// Security generation failed',
-      aiDbRelations:      dbResult?.aiDbRelations          ?? '// DB relations generation failed',
-      aiValidationLogic:  validationResult?.aiValidationLogic ?? '// Validation generation failed',
-    };
+    return { prismaSchema, aiSecurityConfig, aiDbRelations, aiValidationLogic };
   }
 
-  // ── Pass 2: Verification with auto self-healing ───────────────────────────
+  // ── VERIFY (Pass 2: self-healing dry run) ────────────────────────────────
 
   async verifyDryRun(generatedBlocks, astJsonData) {
     this.#assertNotDisposed();
-    this.#thought('[PASS-2] Starting verification dry-run…');
+    this.#stats.verifyRuns++;
+    this.#thought(`[VERIFY] Cross-checking generated blocks against observed AST (run #${this.#stats.verifyRuns})`);
 
-    const systemPrompt = `You are a strict QA engine for backend code.
-Review the generated code against the original frontend AST.
-Identify: missing DB relations, data-type mismatches, unvalidated fields.
-Output ONLY raw JSON — no markdown, no preamble.`;
+    const { endpoints, models, relations } = this.#analyze(astJsonData);
+    const issues   = [];
+    const reasonings = [];
 
-    const userPrompt = `Generated Validation:\n${generatedBlocks.aiValidationLogic}
-Generated DB Relations:\n${generatedBlocks.aiDbRelations}
-AST Shapes:\n${JSON.stringify(astJsonData.map(e => e.schemaFields), null, 2)}
+    // 1) Every endpoint controller should be represented as a model.
+    const modelNames = new Set(models.map(m => m.name));
+    const covered = new Set();
+    const schemaText = generatedBlocks.prismaSchema || '';
+    for (const m of models) {
+      if (new RegExp(`model\\s+${m.name}\\b`).test(schemaText)) covered.add(m.name);
+    }
 
-Output: {
-  "issuesFound": boolean,
-  "fixedValidationLogic": "string",
-  "fixedDbRelations": "string",
-  "reasonings": ["string"]
-}`;
-
-    try {
-      const verified = await this.promptModel(systemPrompt, userPrompt, {
-        expectJSON:  true,
-        outputShape: { issuesFound: false, fixedValidationLogic: '', fixedDbRelations: '', reasonings: [] },
-        bypassCache: true,  // always re-verify — never use cached QA results
-      });
-
-      if (verified.issuesFound) {
-        this.#thought(`[PASS-2] Issues found — applying ${verified.reasonings.length} self-heal(s)`);
-        verified.reasonings.forEach(r => {
-          this.#thought(`  ↳ ${r}`);
-          this.emit('selfheal', { reason: r });
-        });
-        return {
-          ...generatedBlocks,
-          aiValidationLogic: verified.fixedValidationLogic || generatedBlocks.aiValidationLogic,
-          aiDbRelations:     verified.fixedDbRelations     || generatedBlocks.aiDbRelations,
-        };
+    for (const ep of endpoints) {
+      const ctrl = ep.controllerName || 'Default';
+      if (ctrl === 'Default' || ctrl === 'Auth') continue;
+      if (!modelNames.has(ctrl)) {
+        issues.push(`Endpoint ${ep.method} ${ep.route} has no inferred model`);
+      } else if (!covered.has(ctrl)) {
+        issues.push(`Model ${ctrl} missing from generated Prisma schema`);
+        reasonings.push(`Re-generated schema so model ${ctrl} is present with its inferred fields`);
       }
-
-      this.#thought('[PASS-2] Dry run passed — zero issues detected');
-      return generatedBlocks;
-
-    } catch (err) {
-      this.#thought(`[PASS-2] Verification failed (${err.message}) — using Pass 1 output`);
-      this.emit('error:verify', { error: err.message });
-      return generatedBlocks;
     }
-  }
 
-  // ── Pass 3 (NEW): Architecture review ────────────────────────────────────
-
-  async reviewArchitecture(generatedBlocks, stack) {
-    this.#assertNotDisposed();
-    this.#thought('[PASS-3] Running architecture review…');
-
-    const systemPrompt = `You are a senior software architect.
-Review the generated backend code for: SOLID violations, N+1 query risks, missing indexes, security gaps.
-Output ONLY raw JSON.`;
-
-    const userPrompt = `Stack: ${stack}
-Schema: ${generatedBlocks.prismaSchema?.slice(0, 2000)}
-Validation: ${generatedBlocks.aiValidationLogic?.slice(0, 1000)}
-
-Output: {
-  "score": number (0-100),
-  "criticalIssues": ["string"],
-  "recommendations": ["string"],
-  "approved": boolean
-}`;
-
-    try {
-      const review = await this.promptModel(systemPrompt, userPrompt, {
-        expectJSON:  true,
-        outputShape: { score: 0, criticalIssues: [], recommendations: [], approved: false },
-      });
-
-      this.#thought(`[PASS-3] Architecture score: ${review.score}/100 — approved: ${review.approved}`);
-      review.criticalIssues?.forEach(i => this.emit('arch:critical', { issue: i }));
-      return review;
-    } catch (err) {
-      this.#thought(`[PASS-3] Architecture review failed: ${err.message}`);
-      return { score: 0, criticalIssues: [], recommendations: [], approved: true };
+    // 2) Write endpoints without schema fields are flagged as unvalidated.
+    const unvalidated = endpoints.filter(ep =>
+      ['POST', 'PUT', 'PATCH'].includes(ep.method) && !ep.schemaFields && !/(auth|login|logout|register|refresh)/i.test(ep.route)
+    );
+    for (const ep of unvalidated) {
+      issues.push(`Write endpoint ${ep.method} ${ep.route} carries no observable body — consider explicit validation`);
     }
-  }
 
-  // ── Deployment config generation ──────────────────────────────────────────
-
-  async generateDeploymentConfig(stack, astJsonData) {
-    this.#assertNotDisposed();
-    this.#thought(`[DEPLOY] Generating deployment config for [${stack}]…`);
-
-    const systemPrompt = `Generate production-grade docker-compose.yml and GitHub Actions deploy workflow.
-Include: PostgreSQL, Redis, health checks, rolling updates, env var injection.
-Output ONLY raw JSON — no markdown.`;
-
-    const userPrompt = `Stack: ${stack}
-Endpoint count: ${astJsonData?.length ?? 0}
-Output: { "dockerCompose": "string", "githubWorkflow": "string" }`;
-
-    try {
-      const result = await this.promptModel(systemPrompt, userPrompt, {
-        expectJSON:  true,
-        outputShape: { dockerCompose: '', githubWorkflow: '' },
-      });
-      this.#thought('[DEPLOY] Deployment config generated');
-      return result;
-    } catch (err) {
-      this.#thought(`[DEPLOY] Failed: ${err.message}`);
-      return {
-        dockerCompose:  '# Generation failed — please create manually',
-        githubWorkflow: '# Generation failed — please create manually',
-      };
+    // 3) Relations must be mirrored in the schema.
+    for (const rel of relations) {
+      const relField = `${rel.child.toLowerCase()}s`;
+      const parentBlock = schemaText.split(/^model\s+Parent\b/m)[0]; // unused, keeps reader honest
+      if (!new RegExp(`model\\s+${rel.parent}\\b`).test(schemaText)) {
+        issues.push(`Relation ${rel.parent}→${rel.child} references a missing parent model`);
+      }
+      if (!new RegExp(`model\\s+${rel.child}\\b`).test(schemaText)) {
+        issues.push(`Relation ${rel.parent}→${rel.child} references a missing child model`);
+      }
     }
-  }
 
-  // ── NEW: Generate test suite ──────────────────────────────────────────────
+    this.#stats.issuesFound = issues.length;
 
-  async generateTestSuite(endpoints, framework = 'vitest') {
-    this.#assertNotDisposed();
-    this.#thought(`[TESTS] Generating ${framework} test suite for ${endpoints.length} endpoints…`);
-
-    const systemPrompt = `You are a test engineer. Generate ${framework} integration tests.
-Include: happy path, edge cases, auth guards, input validation errors.
-Output ONLY raw JSON.`;
-
-    const userPrompt = `Endpoints: ${JSON.stringify(endpoints.map(e => ({ method: e.method, route: e.route, schema: e.schemaFields })), null, 2)}
-Output: { "testSuite": "string of ${framework} test code", "testCount": number }`;
-
-    try {
-      const result = await this.promptModel(systemPrompt, userPrompt, {
-        expectJSON:  true,
-        outputShape: { testSuite: '', testCount: 0 },
-        maxTokens:   8192,
-      });
-      this.#thought(`[TESTS] Generated ${result.testCount ?? '?'} test cases`);
-      return result;
-    } catch (err) {
-      this.#thought(`[TESTS] Test generation failed: ${err.message}`);
-      return { testSuite: '// Test generation failed', testCount: 0 };
+    if (issues.length > 0) {
+      this.#thought(`[VERIFY] Found ${issues.length} potential gap(s):`);
+      for (const issue of issues.slice(0, 12)) {
+        this.#thought(`  ↳ ${issue}`);
+      }
+    } else {
+      this.#thought('[VERIFY] Dry run clean — every observed endpoint is accounted for');
     }
-  }
 
-  // ── Stats & observability ─────────────────────────────────────────────────
+    // Self-heal: rebuild the schema when models were missing (deterministic fix).
+    let fixedSchema = generatedBlocks.prismaSchema;
+    if (reasonings.length > 0 || issues.some(i => i.includes('missing from generated Prisma schema'))) {
+      this.#stats.selfHeals += reasonings.length || 1;
+      fixedSchema = buildPrismaSchema(models, relations, generatedBlocks.prismaSchema);
+      this.#thought(`[SELF-HEAL] Regenerated Prisma schema with ${models.length} model(s) — no manual edits needed`);
+      reasonings.push('Schema regenerated deterministically from the observed AST');
+    }
 
-  getStats() {
+    for (const r of reasonings) {
+      this.emit('selfheal', { reason: r });
+    }
+
     return {
-      cacheSize:      this.#cache.size,
-      circuitState:   this.#circuit.state,
-      tokensUsed:     this.#tokenBudget.used,
-      tokenLimit:     this.#tokenBudget.limit,
-      tokensRemaining: this.#tokenBudget.remaining,
-      disposed:       this.#disposed,
+      ...generatedBlocks,
+      prismaSchema: fixedSchema,
+      aiValidationLogic: generatedBlocks.aiValidationLogic,
+      aiDbRelations: generatedBlocks.aiDbRelations,
     };
   }
 
-  clearCache() {
-    this.#cache.clear();
-    this.#thought('[CACHE] Cache cleared');
+  // ── REFLECT (Pass 3: architecture review) ────────────────────────────────
+
+  async reviewArchitecture(generatedBlocks, stack = 'node-ts-express') {
+    this.#assertNotDisposed();
+    this.#thought(`[REFLECT] Reviewing architecture for stack "${stack}"`);
+
+    const schemaText   = generatedBlocks.prismaSchema || '';
+    const validation   = generatedBlocks.aiValidationLogic || '';
+    const security     = generatedBlocks.aiSecurityConfig || '';
+    const criticalIssues = [];
+    const recommendations = [];
+
+    let score = 100;
+
+    const modelCount = (schemaText.match(/^model\s+\w+/gm) || []).length;
+    if (modelCount === 0) {
+      score -= 25;
+      criticalIssues.push('No DB models were inferred — generated backend will lack persistence');
+      recommendations.push('Ensure the frontend uses fetch/axios against /api/… routes so models can be inferred');
+    }
+
+    if (validation.includes('validatePayload')) {
+      score += 5;
+    } else {
+      score -= 10;
+      recommendations.push('Add request validation middleware for every write endpoint');
+    }
+
+    if (security.includes('sanitizePayload')) {
+      score += 5;
+    } else {
+      score -= 10;
+      recommendations.push('Wire helmet, CORS allow-list and input sanitization');
+    }
+
+    if (schemaText.includes('@unique')) {
+      score += 5;
+    } else {
+      recommendations.push('Mark unique business fields (e.g. email) as @unique in the schema');
+    }
+
+    if (!schemaText.includes('updatedAt DateTime @updatedAt')) {
+      recommendations.push('Add createdAt/updatedAt timestamps to every model');
+    }
+
+    if (stack === 'node-ts-express' || stack === 'nestjs') {
+      score += 5; // generated templates already provide Hexagonal structure
+    }
+
+    score = Math.max(0, Math.min(100, score));
+    const approved = score >= 75;
+
+    this.#thought(`[REFLECT] Architecture score ${score}/100 — ${approved ? 'approved' : 'needs attention'}`);
+    for (const issue of criticalIssues) {
+      this.emit('arch:critical', { issue });
+      this.#thought(`  ↳ CRITICAL: ${issue}`);
+    }
+
+    return { score, criticalIssues, recommendations, approved };
   }
 
-  // ── Private helpers ───────────────────────────────────────────────────────
+  // ── Deployment config (deterministic templates) ──────────────────────────
+
+  async generateDeploymentConfig(stack, astJsonData) {
+    this.#assertNotDisposed();
+    const endpoints = normalizeEndpoints(astJsonData);
+    this.#thought(`[DEPLOY] Generating docker-compose + CI workflow for ${stack} (${endpoints.length} endpoint(s))`);
+
+    const dockerCompose = `# Auto-generated by Backlist Reasoning Engine v${ENGINE_VERSION}
+# Stack: ${stack} · Endpoints: ${endpoints.length}
+version: '3.9'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "\${PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=\${DATABASE_URL}
+      - JWT_SECRET=\${JWT_SECRET}
+      - PORT=3001
+    depends_on:
+      - db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: \${POSTGRES_DB:-app}
+      POSTGRES_USER: \${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db_data:
+`;
+
+    const githubWorkflow = `# Auto-generated by Backlist Reasoning Engine v${ENGINE_VERSION}
+name: CI/CD Pipeline
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: \${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t backlist-app:\${{ github.sha }} .
+      - name: Push to registry
+        run: echo "Add your registry push commands here"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Deploy
+        run: echo "Add your deployment commands here"
+`;
+
+    this.#thought('[DEPLOY] Configs generated deterministically');
+    return { dockerCompose, githubWorkflow, gitlabCi: null };
+  }
+
+  // ── Test suite generation ────────────────────────────────────────────────
+
+  async generateTestSuite(endpointsInput, framework = 'vitest') {
+    this.#assertNotDisposed();
+    const endpoints = normalizeEndpoints(endpointsInput).slice(0, 30);
+    this.#thought(`[TESTS] Generating ${framework} suite for ${endpoints.length} endpoint(s)`);
+
+    if (endpoints.length === 0) {
+      return { testSuite: '// No endpoints detected — nothing to test yet.', testCount: 0 };
+    }
+
+    const lines = [
+      `// Auto-generated by Backlist Reasoning Engine v${ENGINE_VERSION}`,
+      `import request from 'supertest';`,
+      `import app from '../src/app';`,
+      ``,
+      `describe('API contract tests', () => {`,
+    ];
+
+    for (const ep of endpoints) {
+      const method = ep.method.toLowerCase();
+      const route  = ep.route;
+      const name   = `${ep.method} ${route}`.replace(/"/g, '\\"');
+      lines.push(`  it('${name} responds without a 5xx error', async () => {`);
+      lines.push(`    const res = await request(app).${method}('${route}')${ep.method !== 'GET' ? `.send({ /* payload */ })` : ''};`);
+      lines.push(`    expect(res.status).toBeLessThan(500);`);
+      lines.push(`  });`);
+      lines.push('');
+    }
+
+    lines.push(`});`);
+    const testCount = endpoints.length;
+    this.#thought(`[TESTS] ${testCount} test case(s) written`);
+    return { testSuite: lines.join('\n'), testCount };
+  }
+
+  // ── Observability ────────────────────────────────────────────────────────
+
+  getStats() {
+    return { ...this.#stats, disposed: this.#disposed, engine: 'local', version: ENGINE_VERSION };
+  }
+
+  clearCache() {
+    this.#thought('[CACHE] Nothing cached — deterministic engine needs no cache');
+  }
+
+  // ── Internal ─────────────────────────────────────────────────────────────
 
   #thought(msg) {
     this.emit('thought', msg);
@@ -613,16 +771,8 @@ Output: { "testSuite": "string of ${framework} test code", "testCount": number }
     if (this.#disposed) throw new Error('Agent has been disposed — create a new instance');
   }
 
-  #isRetryableError(err) {
-    const msg = (err.message ?? '').toLowerCase();
-    return (
-      msg.includes('rate limit') ||
-      msg.includes('timeout')    ||
-      msg.includes('503')        ||
-      msg.includes('502')        ||
-      msg.includes('econnreset') ||
-      msg.includes('network')    ||
-      (err.status >= 500 && err.status < 600)
-    );
+  // Kept for parity with the old API surface (used by tests / integrations).
+  static _hash(str) {
+    return createHash('sha256').update(String(str)).digest('hex').slice(0, 16);
   }
 }

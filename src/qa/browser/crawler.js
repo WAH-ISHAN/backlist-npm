@@ -70,7 +70,7 @@ export class HTTPCrawler {
 
       const res = await fetch(url, {
         signal  : controller.signal,
-        headers : { 'User-Agent': 'Backlist-QA/12.0', Accept: 'text/html,application/json,*/*' },
+        headers : { 'User-Agent': 'Backlist-QA/11.0', Accept: 'text/html,application/json,*/*' },
         redirect: 'follow',
       });
       clearTimeout(timer);
@@ -201,7 +201,7 @@ export class SmartCrawler {
     }
 
     const context = await browser.newContext({
-      userAgent        : 'Backlist-QA-Crawler/12.0',
+      userAgent        : 'Backlist-QA-Crawler/11.0',
       ignoreHTTPSErrors: true,
     });
 

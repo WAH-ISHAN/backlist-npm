@@ -1,4 +1,3 @@
-
 # 🚀 Create Backlist CLI
 
 [![NPM Version](https://img.shields.io/npm/v/create-backlist.svg?style=flat-square&color=blue)](https://www.npmjs.com/package/create-backlist)
@@ -6,11 +5,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 [![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square)](https://github.com/WAH-ISHAN/create-backlist/graphs/commit-activity)
 
-> **The World's First AST-Powered Polyglot Backend Generator.**
+> **The World's First AST-Powered Polyglot Backend Generator — 100% local, no AI API required.**
 
 **`create-backlist`** is an intelligent CLI tool that **Reverse Engineers** your frontend source code to automatically generate production-ready backends.
 
-Unlike traditional scaffolders that rely on static templates, it uses **Abstract Syntax Tree (AST) Analysis** to deep-scan your code (React, Vue, etc.), understand your API intent, and generate a custom backend in **Node.js, Python, Java, or C#** with full **Docker support**.
+It uses **Abstract Syntax Tree (AST) Analysis** to deep-scan your code (React, Vue, etc.), understand your API intent, and generate a custom backend in **Node.js (TypeScript/JavaScript/NestJS), Python (FastAPI), Java (Spring Boot), or C# (.NET)** with full **Docker support**.
+
+Everything — analysis, reasoning, generation, verification — runs **on your machine**. There is no external AI API, no API key, no network dependency, and no token billing.
 
 ---
 
@@ -42,8 +43,29 @@ graph TD
     
     style AST fill:#ffcc00,color:black
     style Route fill:#00cc66,color:white
+```
+
+---
+
+## 🧠 Local Reasoning Engine (replaces any external AI)
+
+The former "Pro AI Mode" has been replaced by a **deterministic, on-device reasoning pipeline** that follows a Claude-style thinking loop in plain code:
 
 ```
+OBSERVE  → collect raw AST signals (endpoints, forms, payloads, auth flows)
+ANALYZE  → infer models, field types, relations, security needs
+PLAN     → decide what to generate (schema, validation, relations)
+EXECUTE  → emit deterministic code blocks for every decision
+VERIFY   → cross-check output against the observed AST, self-heal gaps
+REFLECT  → architecture review + recommendations
+```
+
+Every step emits a `thought` event so the CLI shows its reasoning trail — with zero API keys, zero tokens, zero network.
+
+- No `together-ai`, no OpenAI, no API keys
+- Deterministic output: same frontend → same backend
+- `verifyDryRun` self-heals missing models/relations before writing files
+- Works offline
 
 ---
 
@@ -66,7 +88,6 @@ graph LR
         C -->|Transpiles| G["C# (.NET Core)"]
     end
     style C fill:#ff9900,stroke:#333,stroke-width:2px,color:white
-
 ```
 
 1. **Stage 1 (Analysis):** The engine scans source files (prioritizing active editor context) to build an AST.
@@ -86,7 +107,6 @@ Imagine you have this simple API call in your React component:
 ```javascript
 // user-profile.jsx
 axios.post('/api/v1/users', { name: "Ishan", role: "Admin" });
-
 ```
 
 ### 2️⃣ Output (Generated Backend)
@@ -106,7 +126,6 @@ export const createUsers = async (req: Request, res: Response) => {
         res.status(500).json({ error: "Internal Server Error" });
     }
 };
-
 ```
 
 *It also automatically updates `routes.ts` and creates a `Dockerfile`!*
@@ -118,10 +137,12 @@ export const createUsers = async (req: Request, res: Response) => {
 | Feature | Description |
 | --- | --- |
 | **🤖 AST-Powered Engine** | Uses advanced static analysis to detect endpoints dynamically. Superior to Regex because it understands code structure. |
-| **🌐 Polyglot Support** | **One Tool, Four Stacks.** ✅ Node.js (Production Ready), 🚀 Python, Java, C# (Beta Support) |
+| **🌐 Polyglot Support** | **One Tool, Six Bundled Stacks.** ✅ Node.js (TS + Express), 🟨 Node.js (JS + Express), 🔴 NestJS, 🐍 Python (FastAPI), 🍃 Java (Spring Boot), 🟣 C# (.NET Core). |
+| **🧠 Local Reasoning** | Deterministic thinking pipeline (observe → analyze → plan → execute → verify). No AI API, no API key, works offline. |
 | **🐳 Auto-Dockerization** | Instantly generates optimized `Dockerfile` and `docker-compose.yml` for zero-config deployment. |
 | **🧠 Active Context Analysis** | Smartly prioritizes scanning the file currently open in your VS Code editor to capture complex endpoints missed by global scans. |
 | **⚡ Zero-Config Boilerplate** | No manual setup. It scaffolds folders, installs dependencies (`package.json`, `pom.xml`, `requirements.txt`), and starts the server. |
+| **🔍 Live QA Engine** | Real Playwright browser testing, HTTP security scan, SEO, a11y, performance — with a **local** bug classifier. |
 
 ---
 
@@ -131,27 +152,35 @@ No global installation needed. Just run this command inside your existing fronte
 
 ```bash
 npx create-backlist@latest
-
 ```
 
 ### 🚀 Interactive Walkthrough
 
 The CLI will guide you through **3 Simple Steps**:
 
-1. **Select Stack:** Choose between Node.js, Python, Java, or C#.
+1. **Select Stack:** Choose between Node.js (TS/JS/NestJS), Python, Java, or C#.
 2. **Name Backend:** Choose a folder name (e.g., `my-server`).
 3. **Locate Source:** Point to your frontend folder (e.g., `src`).
 
+### 🧠 Deep Reasoning Mode
+
+Select **"Deep Reasoning Mode"** in the mode picker to run the full local reasoning pipeline:
+
+- Infers Prisma schemas / validation rules / security helpers from the AST
+- Runs a verification pass and self-heals missing models
+- Produces an architecture review with a score and recommendations
+- **No API key is requested — ever.**
+
 ---
 
-## 💡 Technical Comparison: Why AST?
+## 🧪 Smoke Test
 
-Why did we choose Abstract Syntax Trees over simple Text Search (Regex)?
+The repository ships a headless smoke test that validates the entire base pipeline (AST scan → reasoning engine → static generators → generator module resolution) without interactive prompts or network:
 
-| Method | Can Read Comments? | Understands Variables? | Accuracy |
-| --- | --- | --- | --- |
-| **Regex (Others)** | ❌ No (Might detect commented code) | ❌ No | Low |
-| **AST (Us)** | ✅ Yes (Ignores comments) | ✅ Yes (Trace variable values) | **High** |
+```bash
+npm install
+npm run smoke
+```
 
 ---
 
@@ -163,6 +192,7 @@ This tool is an ongoing research project aimed at automating software infrastruc
 * [x] **Phase 2: Polyglot Architecture** (Python, Java, C# Support & Docker) - *Completed*
 * [ ] **Phase 3: Intelligent Data Modeling** (Auto-generate Prisma/TypeORM schemas from request bodies)
 * [ ] **Phase 4: Security Automation** (Auto-generate JWT auth and basic security headers)
+* [ ] **Phase 5: More bundled stacks** (Bun, Go, Rust, PHP, Elixir generators on the roadmap)
 
 ---
 

@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 <% if (dbType === 'mongoose') { -%>
-import User from '../models/User.model';
+import User from '../domain/models/User.model';
 <% } else if (dbType === 'prisma') { -%>
 import { prisma } from '../server';
 <% } -%>
@@ -14,7 +14,7 @@ function signJwt(payload: any) {
   if (!secret) {
     throw new Error('JWT_SECRET is not set');
   }
-  const expiresIn = process.env.JWT_EXPIRES_IN || '5h';
+  const expiresIn = (process.env.JWT_EXPIRES_IN || '5h') as jwt.SignOptions['expiresIn'];
   return jwt.sign(payload, secret, { expiresIn });
 }
 

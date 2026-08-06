@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/common';
+import { PartialType } from '@nestjs/mapped-types';
 import { Create<%= modelName %>Dto } from './create-<%= modelName.toLowerCase() %>.dto';
 
 export class Update<%= modelName %>Dto extends PartialType(Create<%= modelName %>Dto) {}

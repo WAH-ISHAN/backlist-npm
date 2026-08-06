@@ -14,7 +14,7 @@ if (Array.isArray(endpoints)) {
 %>
 
 <% controllers.forEach((ctrl) => { %>
-import * as <%= ctrl %>Controller from './controllers/<%= ctrl %>.controller';
+import { <%= ctrl %>Controller } from './application/ports/controllers/<%= ctrl %>.controller';
 <% }) %>
 
 <% if (addAuth) { %>
@@ -41,20 +41,18 @@ if (Array.isArray(endpoints)) {
     const expressPath = String(raw).replace(/^\/api/, '').replace(/{(\w+)}/g, ':$1') || '/';
 
     const method = String(ep.method || 'GET').toLowerCase();
-    const fnName = ep.functionName; // preferred if generator computed it
 
-    // fallback (if fnName not present)
+    // Hexagonal controllers expose a fixed generic API:
+    //   getAll / getById / create / update / delete
+    // Map HTTP verbs onto those static methods (per-endpoint action names
+    // like `createUser` do not exist on the generated controller class).
     const hasId = expressPath.includes(':');
     let handler = '';
-    if (fnName) {
-      handler = `${ctrl}Controller.${fnName}`;
-    } else {
-      if (method === 'post' && !hasId) handler = `${ctrl}Controller.create${ctrl}`;
-      else if (method === 'get' && !hasId) handler = `${ctrl}Controller.getAll${ctrl}s`;
-      else if (method === 'get' && hasId) handler = `${ctrl}Controller.get${ctrl}ById`;
-      else if ((method === 'put' || method === 'patch') && hasId) handler = `${ctrl}Controller.update${ctrl}ById`;
-      else if (method === 'delete' && hasId) handler = `${ctrl}Controller.delete${ctrl}ById`;
-    }
+    if (method === 'post' && !hasId)        handler = `${ctrl}Controller.create`;
+    else if (method === 'get' && !hasId)    handler = `${ctrl}Controller.getAll`;
+    else if (method === 'get' && hasId)     handler = `${ctrl}Controller.getById`;
+    else if ((method === 'put' || method === 'patch') && hasId) handler = `${ctrl}Controller.update`;
+    else if (method === 'delete' && hasId)  handler = `${ctrl}Controller.delete`;
 
     const needsProtect = !!addAuth && (method === 'post' || method === 'put' || method === 'patch' || method === 'delete');
 %>

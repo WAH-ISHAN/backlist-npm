@@ -1,6 +1,6 @@
 node_modules/
-AiModuls/
 *.gguf
 .backlist-config.json
+.backlist-sessions.json
 .env
 .DS_Store

@@ -104,7 +104,7 @@ export class SecurityScanner {
       const res        = await fetch(url, {
         method : 'GET',
         signal : controller.signal,
-        headers: { 'User-Agent': 'Backlist-SecurityScanner/12.0' },
+        headers: { 'User-Agent': 'Backlist-SecurityScanner/11.0' },
         redirect: 'follow',
       });
       clearTimeout(timer);

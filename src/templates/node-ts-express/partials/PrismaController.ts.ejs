@@ -7,7 +7,7 @@ function safeErrorMessage(error: unknown) {
 }
 
 function parseId(id: string) {
-  <% if (idIsNumber) { -%>
+  <% if (typeof idIsNumber !== 'undefined' && idIsNumber) { -%>
   return Number(id);
   <% } else { -%>
   return id;
