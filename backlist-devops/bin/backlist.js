@@ -124,6 +124,14 @@ const commands = {
     await runNodeScript('bin/index.js', ['auto', ...args]);
   },
 
+  // ── Interactive System Panel ─────────────────────────────────────────
+  async panel(args) {
+    console.log('');
+    log.info('Opening the 3-phase System Panel: Overview → Dependencies & Run → Internal Tool Panel…');
+    console.log('');
+    await run(process.execPath, [resolve(PKG_ROOT, 'src/panel.js'), ...args]);
+  },
+
   // ── Unified configuration ───────────────────────────────────────────
   async config(args) {
     const { loadConfig, renderConfigTemplate, findProjectConfig } = await import(resolve(PKG_ROOT, 'src/config.js'));
@@ -524,6 +532,7 @@ ${colors.bright}Cloud & Observability:${colors.reset}
 
 ${colors.bright}Project:${colors.reset}
   ${colors.cyan}init${colors.reset}           Scaffold backend + full DevOps setup
+  ${colors.cyan}panel${colors.reset}          🖥️  3-Phase System Panel — overview → deps & run → all tools
   ${colors.cyan}config${colors.reset}         Show effective config · init → create .backlist.yml
   ${colors.cyan}doctor${colors.reset}         Check environment toolchain
   ${colors.cyan}version${colors.reset}        Show version information

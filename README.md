@@ -88,6 +88,7 @@ Cloud & Observability:
 
 Project:
   init           Scaffold backend + full DevOps setup
+  panel          🖥️  3-Phase System Panel — overview → deps & run → all tools
   config         Show effective config · init → create .backlist.yml
   doctor         Check environment toolchain
   version        Show version information
@@ -144,6 +145,38 @@ backlist monitor status             # scrape-target health
 10. **Ctrl+C** stops both servers cleanly
 
 No paths to type, no stack questions, no setup steps. One command → full system running.
+
+---
+
+## 🖥️ System Panel — the 3-Phase Command Center
+
+`backlist panel` is the tool's main workflow in one interactive screen:
+
+```
+PHASE 1 · SYSTEM BASE        PHASE 2 · DEPENDENCIES & RUN     PHASE 3 · INTERNAL PANEL
+┌─────────────────────┐     ┌──────────────────────────┐     ┌───────────────────────┐
+│ Project  /my/app    │     │ ✓ Node.js  ✓ npm  ✓ Git   │     │ › 🔍 QA & Testing     │
+│ Framework Vite React│     │ ⚠ Docker (optional)       │     │   🐳 Docker           │
+│ Files     42        │     │ ✓ Backend generated       │     │   ☸️  Kubernetes       │
+│ Endpoints 5 (AST)   │     │ ✓ Dependencies installed  │     │   ⛵ Helm Charts       │
+│ Models    2         │     │ ✓ .env + Prisma sqlite    │     │   🏗️  Terraform        │
+│ Stack     auto      │     │ ✓ Backend UP :8000        │     │   ⚙️  CI/CD            │
+│ Tools     8/12 ✓    │     │ ✓ Frontend UP :5173       │     │   ☁️  Cloud            │
+└─────────────────────┘     └──────────────────────────┘     │   📊 Monitoring       │
+                                                              │   🧾 Configuration    │
+                                                              │   📡 Service Logs     │
+                                                              └───────────────────────┘
+```
+
+1. **Phase 1 — System Base:** shows every file, framework, AST-detected endpoints/models, stack, and the full toolchain check (Node/npm/Docker/kubectl/Helm/Terraform/cloud CLIs).
+2. **Phase 2 — Dependencies & Run:** verifies all dependencies, generates/installs the backend, creates `.env`, pushes the DB schema, then **starts backend + frontend** and confirms each port is live.
+3. **Phase 3 — Internal Tool Panel:** with servers running in the background, operate **every tool from one menu** — QA scans, Docker, Kubernetes, Helm, Terraform, CI/CD, Cloud, Monitoring, Config — each runs in-place, then returns to the menu. `📡 Service Logs` tails backend/frontend output; `🚪 Exit Panel` stops all services.
+
+```bash
+backlist panel              # full 3-phase interactive panel
+backlist panel --overview   # phase 1 only (system base report)
+backlist panel --no-menu    # phases 1-2, then keep services running (CI/scripting)
+```
 
 ---
 

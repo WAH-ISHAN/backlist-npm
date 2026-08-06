@@ -46,7 +46,7 @@ import ora                 from 'ora';
 import fs                  from 'fs-extra';
 import path                from 'node:path';
 import os                  from 'node:os';
-import { fileURLToPath }   from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance }     from 'node:perf_hooks';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createHash }      from 'node:crypto';
@@ -3591,9 +3591,31 @@ process.on('uncaughtException', err => {
 });
 
 // ── Launch ───────────────────────────────────────────────────────────────────
-main().catch(err => {
-  process.stdout.write(SHOW);
-  console.error(rgbText(`\n  Fatal: ${err.message || err}`, '#FF006E'));
-  if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 4).join('\n')));
-  process.exit(1);
-});
+// Run as CLI when executed directly; export engine pieces when imported
+// (used by the interactive panel: `backlist panel`).
+const _isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (_isMain) {
+  main().catch(err => {
+    process.stdout.write(SHOW);
+    console.error(rgbText(`\n  Fatal: ${err.message || err}`, '#FF006E'));
+    if (err.stack) console.error(chalk.gray(err.stack.split('\n').slice(1, 4).join('\n')));
+    process.exit(1);
+  });
+}
+
+export {
+  AST_ENGINE,
+  detectProjectEnvironment,
+  detectProjectRoot,
+  findFrontendSrc,
+  autoPickStack,
+  executeGeneration,
+  autoInstall,
+  startService,
+  portAlive,
+  startFrontend,
+  waitForFrontendPort,
+  runCaptured,
+  AUTO_CHILDREN,
+};
