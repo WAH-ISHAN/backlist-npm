@@ -2,11 +2,12 @@
 import { Router, Request, Response } from 'express';
 
 <%
+const pascal = (s) => String(s || '').replace(/[^a-zA-Z0-9]/g, '').replace(/^./, c => c.toUpperCase());
 const controllers = [];
 if (Array.isArray(endpoints)) {
   endpoints.forEach((ep) => {
     if (!ep) return;
-    const c = ep.controllerName;
+    const c = pascal(ep.controllerName);
     if (!c || c === 'Default' || c === 'Auth') return;
     if (!controllers.includes(c)) controllers.push(c);
   });
@@ -14,7 +15,7 @@ if (Array.isArray(endpoints)) {
 %>
 
 <% controllers.forEach((ctrl) => { %>
-import * as <%= ctrl %>Controller from './controllers/<%= ctrl %>.controller';
+import { <%= ctrl %>Controller } from '../application/ports/controllers/<%= ctrl %>.controller';
 <% }) %>
 
 <% if (addAuth) { %>
@@ -30,42 +31,43 @@ router.get('/health', (_req: Request, res: Response) => {
 <% } %>
 
 <%
+function toExpressPath(raw) {
+  let p = String(raw || '/');
+  p = p.replace(/^\/api/, '');
+  p = p.replace(/\{[^}]+\}/g, ':id');   // {id} → :id
+  p = p.replace(/\/\d+/g, '/:id');      // /1 → :id
+  if (!p.startsWith('/')) p = '/' + p;
+  return p || '/';
+}
+const rows = [];
+const seen = new Set();
 if (Array.isArray(endpoints)) {
   endpoints.forEach((ep) => {
     if (!ep) return;
-
-    const ctrl = ep.controllerName || 'Default';
-    if (ctrl === 'Default' || ctrl === 'Auth') return;
-
-    const raw = (ep.route || ep.path || '/');
-    const expressPath = String(raw).replace(/^\/api/, '').replace(/{(\w+)}/g, ':$1') || '/';
-
+    const ctrl = pascal(ep.controllerName);
+    if (!ctrl || ctrl === 'Default' || ctrl === 'Auth') return;
     const method = String(ep.method || 'GET').toLowerCase();
-    const fnName = ep.functionName; // preferred if generator computed it
-
-    // fallback (if fnName not present)
-    const hasId = expressPath.includes(':');
-    let handler = '';
-    if (fnName) {
-      handler = `${ctrl}Controller.${fnName}`;
-    } else {
-      if (method === 'post' && !hasId) handler = `${ctrl}Controller.create${ctrl}`;
-      else if (method === 'get' && !hasId) handler = `${ctrl}Controller.getAll${ctrl}s`;
-      else if (method === 'get' && hasId) handler = `${ctrl}Controller.get${ctrl}ById`;
-      else if ((method === 'put' || method === 'patch') && hasId) handler = `${ctrl}Controller.update${ctrl}ById`;
-      else if (method === 'delete' && hasId) handler = `${ctrl}Controller.delete${ctrl}ById`;
-    }
-
-    const needsProtect = !!addAuth && (method === 'post' || method === 'put' || method === 'patch' || method === 'delete');
-%>
-router.<%= method %>(
-  '<%- expressPath %>',
-  <% if (needsProtect) { %>protect,<% } %>
-  <% if (handler) { %><%- handler %><% } else { %>(req: Request, res: Response) => res.status(501).json({ message: "Not Implemented" })<% } %>
-);
-<% 
+    const path = toExpressPath(ep.route || ep.path || '/');
+    const hasId = path.includes(':id');
+    let handler;
+    if (method === 'get')         handler = hasId ? 'getById' : 'getAll';
+    else if (method === 'post')   handler = 'create';
+    else if (method === 'put' || method === 'patch') handler = 'update';
+    else if (method === 'delete') handler = 'delete';
+    else                          handler = 'getAll';
+    const key = `${method} ${path}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push({ method, path, ctrl, handler });
   });
 }
 %>
+<% rows.forEach((r) => { %>
+router.<%= r.method %>(
+  '<%= r.path %>',
+  <% if (addAuth && ['post', 'put', 'patch', 'delete'].includes(r.method)) { %>protect,<% } %>
+  <%= r.ctrl %>Controller.<%= r.handler %>
+);
+<% }); %>
 
 export default router;

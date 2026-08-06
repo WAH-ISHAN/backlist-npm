@@ -1,6 +1,6 @@
 {
   "name": "create-backlist",
-  "version": "12.1.0",
+  "version": "12.1.1",
   "description": "All-in-One Multi-Platform CLI — Backend Generation · QA Testing · Docker · Kubernetes · Helm · Terraform · CI/CD · Multi-Cloud · Monitoring",
   "type": "module",
   "bin": {

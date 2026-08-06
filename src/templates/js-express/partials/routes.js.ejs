@@ -1,19 +1,44 @@
 import { Router } from 'express';
-<% const ctrlNames = [...new Set(endpoints.map(ep => ep.controllerName))]; ctrlNames.forEach(c => { %>
+<% const pascal = (s) => String(s || '').replace(/[^a-zA-Z0-9]/g, '').replace(/^./, c => c.toUpperCase());
+   const ctrlNames = [...new Set(endpoints.map(ep => pascal(ep.controllerName)))];
+   ctrlNames.forEach(c => { %>
 import { <%= c %>Controller } from '../controllers/<%= c %>.controller.js';
 <% }); %>
 
 const router = Router();
 
-<% const grouped = {}; endpoints.forEach(ep => { if (!grouped[ep.controllerName]) grouped[ep.controllerName] = []; grouped[ep.controllerName].push(ep); }); %>
-<% Object.entries(grouped).forEach(([ctrl, eps]) => { %>
-// --- <%= ctrl %> routes ---
-<% eps.forEach(ep => {
-  const method = ep.method.toLowerCase();
-  const routePath = ep.route.replace(/^\/api/, '');
+<%
+function toExpressPath(raw) {
+  let p = String(raw || '/');
+  p = p.replace(/^\/api/, '');
+  p = p.replace(/\{[^}]+\}/g, ':id');   // {id} → :id
+  p = p.replace(/\/\d+/g, '/:id');      // /1 → /:id
+  if (!p.startsWith('/')) p = '/' + p;
+  return p || '/';
+}
+const rows = [];
+const seen = new Set();
+endpoints.forEach((ep) => {
+  if (!ep) return;
+  const method = String(ep.method || 'GET').toLowerCase();
+  const path = toExpressPath(ep.route || ep.path || '/');
+  const ctrl = pascal(ep.controllerName);
+  if (!ctrl || ctrl === 'Auth') return;
+  const hasId = path.includes(':id');
+  let handler;
+  if (method === 'get')         handler = hasId ? 'getById' : 'getAll';
+  else if (method === 'post')   handler = 'create';
+  else if (method === 'put' || method === 'patch') handler = 'update';
+  else if (method === 'delete') handler = 'delete';
+  else                          handler = 'getAll';
+  const key = `${method} ${path}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  rows.push({ method, path, ctrl, handler });
+});
 %>
-router.<%= method %>('<%= routePath %>', <%= ctrl %>Controller.<%= ep.functionName %>);
-<% }); %>
+<% rows.forEach((r) => { %>
+router.<%= r.method %>('<%= r.path %>', <%= r.ctrl %>Controller.<%= r.handler %>);
 <% }); %>
 
 export default router;
