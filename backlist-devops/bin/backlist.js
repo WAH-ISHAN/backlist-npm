@@ -23,9 +23,10 @@
  */
 
 import { spawn, execSync } from 'node:child_process';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = dirname(__filename);
@@ -121,6 +122,43 @@ const commands = {
     log.info('Autopilot engaged — detecting project, generating backend, installing & running everything…');
     console.log('');
     await runNodeScript('bin/index.js', ['auto', ...args]);
+  },
+
+  // ── Unified configuration ───────────────────────────────────────────
+  async config(args) {
+    const { loadConfig, renderConfigTemplate, findProjectConfig } = await import(resolve(PKG_ROOT, 'src/config.js'));
+    const sub = args[0] || 'show';
+
+    if (sub === 'init' || sub === 'create') {
+      const target = join(process.cwd(), '.backlist.yml');
+      if (existsSync(target)) {
+        log.warn('.backlist.yml already exists in this project.');
+        return;
+      }
+      writeFileSync(target, renderConfigTemplate());
+      log.success(`Created ${target}`);
+      log.info('Edit it, then run: backlist auto');
+      return;
+    }
+
+    if (sub === 'path') {
+      const p = await findProjectConfig(process.cwd());
+      console.log(p || '(no project .backlist.yml found)');
+      console.log(`${join(os.homedir(), '.backlist.yml')} (global)`);
+      return;
+    }
+
+    // show
+    const { config, sources } = await loadConfig({ cwd: process.cwd() });
+    const YAML = (await import('yaml')).default;
+    console.log('');
+    console.log(`${colors.bright}Effective configuration${colors.reset}`);
+    console.log(`${colors.dim}  project:  ${sources.projectFile || '(none)'}${colors.reset}`);
+    console.log(`${colors.dim}  global:   ${sources.globalFile}${colors.reset}`);
+    console.log('');
+    console.log(YAML.stringify(config));
+    console.log(`${colors.dim}Priority: CLI flags > project .backlist.yml > global ~/.backlist.yml > defaults${colors.reset}`);
+    console.log(`${colors.dim}Usage:    backlist config init   → create .backlist.yml in this project${colors.reset}`);
   },
 
   // ── QA Testing (Playwright real-browser engine) ─────────────────────
@@ -486,6 +524,7 @@ ${colors.bright}Cloud & Observability:${colors.reset}
 
 ${colors.bright}Project:${colors.reset}
   ${colors.cyan}init${colors.reset}           Scaffold backend + full DevOps setup
+  ${colors.cyan}config${colors.reset}         Show effective config · init → create .backlist.yml
   ${colors.cyan}doctor${colors.reset}         Check environment toolchain
   ${colors.cyan}version${colors.reset}        Show version information
   ${colors.cyan}help${colors.reset}           Show this help

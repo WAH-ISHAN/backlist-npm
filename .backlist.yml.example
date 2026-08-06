@@ -1,0 +1,36 @@
+# ═══════════════════════════════════════════════════════════════
+#  backlist — project configuration
+#  Priority: CLI flags > .backlist.yml (project) > ~/.backlist.yml (global)
+# ═══════════════════════════════════════════════════════════════════
+
+project:
+  backendDir: backend      # generated backend folder name
+  stack: auto                # auto | node-ts-express | js-express | nestjs | bun-elysia | python-fastapi | …
+  port: 8000                  # backend port
+  database: sqlite          # sqlite | postgres | mysql | mongodb
+  orm: prisma                    # prisma | mongoose
+  auth: true                  # add JWT auth
+  seeder: true              # add database seeders
+  features: [docker, testing, swagger]   # docker, testing, swagger, kubernetes, websocket, cache, logging, monitoring
+
+autopilot:
+  install: true          # auto-install dependencies
+  runBackend: true    # start the backend server
+  runFrontend: true  # start the frontend dev server
+  qa: false                    # false | true | http://url — run QA after boot
+
+qa:
+  localUrl: http://localhost:3000
+  continuous: false
+
+devops:
+  kubernetes:
+    namespace: default
+  cloud:
+    provider: aws
+    region: us-west-2
+
+ai:
+  provider: together               # together | openai | anthropic
+  model: auto
+

@@ -2816,8 +2816,9 @@ async function findFrontendSrc(root) {
   return [root];
 }
 
-/** Auto-pick the backend stack from environment signals + --stack= override */
-async function autoPickStack(root, envInfo) {
+/** Auto-pick the backend stack from environment signals + config + --stack= override */
+async function autoPickStack(root, envInfo, preferred) {
+  if (preferred && preferred !== 'auto' && STACK_META[preferred]) return preferred;
   const override = AUTO_FLAG('stack');
   if (override && STACK_META[override]) return override;
   if (envInfo?.packageManager === 'bun') return 'bun-elysia';
@@ -2951,6 +2952,25 @@ async function runAutopilot(globalStart) {
   const root = await detectProjectRoot();
   autoLog('✅', `Project root: ${root}`);
 
+  // 1b ── Load unified config (.backlist.yml: project + global, CLI flags win)
+  const { loadConfig } = await import('../src/config.js');
+  const cfgResult = await loadConfig({
+    cwd: root,
+    cli: {
+      stack:      AUTO_FLAG('stack'),
+      name:       AUTO_FLAG('name'),
+      port:       AUTO_FLAG('port'),
+      database:   AUTO_FLAG('database'),
+      orm:        AUTO_FLAG('orm'),
+      noRun:      AUTO_HAS('no-run'),
+      noFrontend: AUTO_HAS('no-frontend'),
+      noInstall:  AUTO_HAS('no-install'),
+    },
+  });
+  const cfg = cfgResult.config;
+  if (cfgResult.sources.projectFile) autoLog('⚙️', `Config: ${cfgResult.sources.projectFile}`);
+  if (cfgResult.sources.globalFile && await fs.pathExists(cfgResult.sources.globalFile)) autoLog('⚙️', `Global config: ${cfgResult.sources.globalFile}`);
+
   // 2 ── Frontend source detection (AST targets)
   const scanDirs = await findFrontendSrc(root);
 
@@ -2965,17 +2985,17 @@ async function runAutopilot(globalStart) {
   if (!astResult) astResult = { endpoints: [], models: [], files: 0, duration: 0 };
   spin.succeed(`AST: ${rgbText(astResult.endpoints.length + ' endpoints', '#00FF9F')} · ${astResult.files} files · ${astResult.models?.length || 0} models in ${astResult.duration}s`);
 
-  // 4 ── Auto stack + zero-prompt options
+  // 4 ── Auto stack + zero-prompt options (from config, flags win)
   const envInfo    = await detectProjectEnvironment(root);
-  const stack      = await autoPickStack(root, envInfo);
+  const stack      = await autoPickStack(root, envInfo, cfg.project.stack);
   const pkgMgr     = envInfo.packageManager || 'npm';
-  const projectName = AUTO_FLAG('name') || 'backend';
+  const projectName = cfg.project.backendDir;
   const backendDir  = path.resolve(root, projectName);
   const meta        = STACK_META[stack] || {};
   const primarySrc  = scanDirs[0] || root;
 
-  autoLog('⚡', `Stack: ${meta.icon || ''} ${stack} (auto) · Package manager: ${pkgMgr}`);
-  autoLog('🗄️', 'Database: sqlite + Prisma (zero-config — runs instantly)');
+  autoLog('⚡', `Stack: ${meta.icon || ''} ${stack} · Package manager: ${pkgMgr}`);
+  autoLog('🗄️', `Database: ${cfg.project.database} + ${cfg.project.orm} (from config)`);
 
   // 5 ── Generate (or reuse an existing backend)
   const existingBackend = await fs.pathExists(path.join(backendDir, 'package.json'));
@@ -2987,9 +3007,9 @@ async function runAutopilot(globalStart) {
       projectName,
       stack,
       srcPath: path.relative(root, primarySrc) || '.',
-      dbType: 'sqlite', ormType: 'prisma',
-      addAuth: true, addSeeder: true,
-      extraFeatures: ['docker', 'testing', 'swagger'],
+      dbType: cfg.project.database, ormType: cfg.project.orm,
+      addAuth: cfg.project.auth, addSeeder: cfg.project.seeder,
+      extraFeatures: cfg.project.features,
       ciProvider: 'github',
       projectDir: backendDir,
       frontendSrcDir: primarySrc,
@@ -3004,7 +3024,11 @@ async function runAutopilot(globalStart) {
     return;
   }
 
-  await autoInstall(backendDir, pkgMgr);
+  if (cfg.autopilot.install) {
+    await autoInstall(backendDir, pkgMgr);
+  } else {
+    autoLog('⏭️', 'autopilot.install=false — skipping dependency install.', '#FFBE0B');
+  }
 
   // Ensure .env exists (Prisma needs DATABASE_URL at runtime, etc.)
   const envExample = path.join(backendDir, '.env.example');
@@ -3033,16 +3057,34 @@ async function runAutopilot(globalStart) {
   }
 
   // Backend server
-  const backendPort = Number(AUTO_FLAG('port') || 8000);
-  autoLog('🚀', `Starting backend on port ${backendPort}...`);
-  const backend = startService('backend', pkgMgr === 'bun' ? 'bun' : pkgMgr, [pkgMgr === 'yarn' ? 'dev' : 'run', 'dev'], backendDir, { PORT: String(backendPort) });
-  const backendUp = await portAlive(backendPort, 90000);
+  const backendPort = Number(cfg.project.port);
+  let backendUp = false;
+  if (cfg.autopilot.runBackend) {
+    autoLog('🚀', `Starting backend on port ${backendPort}...`);
+    const backend = startService('backend', pkgMgr === 'bun' ? 'bun' : pkgMgr, [pkgMgr === 'yarn' ? 'dev' : 'run', 'dev'], backendDir, { PORT: String(backendPort) });
+    backendUp = await portAlive(backendPort, 90000);
+  } else {
+    autoLog('⏭️', 'autopilot.runBackend=false — backend not started.', '#FFBE0B');
+  }
 
   // Frontend server
   let frontend = null, frontendPort = null;
-  if (!AUTO_HAS('no-frontend')) {
+  if (cfg.autopilot.runFrontend && !AUTO_HAS('no-frontend')) {
     frontend = await startFrontend(root, pkgMgr);
     if (frontend) frontendPort = await waitForFrontendPort(frontend);
+  }
+
+  // 6b ── Optional QA run after everything is up (config: autopilot.qa)
+  if (cfg.autopilot.qa) {
+    const qaUrl = (typeof cfg.autopilot.qa === 'string' && cfg.autopilot.qa !== 'true' && cfg.autopilot.qa !== 'false')
+      ? cfg.autopilot.qa
+      : (frontendPort ? `http://localhost:${frontendPort}` : `http://localhost:${backendPort}`);
+    autoLog('🧪', `Running QA scan against ${qaUrl}...`);
+    const qaChild = spawn(process.execPath, [path.join(__dirname, 'qa.js'), 'scan', `--url=${qaUrl}`, '--ci'], {
+      stdio: 'inherit',
+      env: { ...process.env, QA_CI: '1' },
+    });
+    AUTO_CHILDREN.add(qaChild);
   }
 
   // 7 ── Live dashboard
