@@ -1,0 +1,89 @@
+# DevOps CLI Configuration
+# Copy this file to devops.yml in your project root
+
+project:
+  name: myapp
+  version: 1.0.0
+
+# Docker configuration
+docker:
+  context: .
+  dockerfile: Dockerfile
+  image: myapp
+  tag: latest
+  registry: ghcr.io/username
+  build_args:
+    NODE_ENV: production
+  labels:
+    maintainer: "developer@example.com"
+
+# Docker Compose configuration
+compose:
+  file: docker-compose.yml
+  services:
+    - app
+    - db
+    - redis
+  env_file: .env
+  remove_orphans: true
+
+# Kubernetes configuration
+kubernetes:
+  context: minikube
+  namespace: production
+  kubeconfig: ~/.kube/config
+  manifests:
+    - kubernetes/base
+    - kubernetes/overlays/production
+
+# Helm configuration
+helm:
+  chart: ./charts/myapp
+  release: myapp
+  values: ./values.yaml
+  set_values:
+    replicaCount: "3"
+    image.tag: latest
+  namespace: production
+  timeout: 5m
+  wait: true
+  atomic: false
+
+# Terraform configuration
+terraform:
+  backend: s3
+  state: myapp.tfstate
+  vars:
+    environment: production
+    aws_region: us-west-2
+  vars_files:
+    - terraform/terraform.tfvars
+
+# CI/CD configuration
+ci:
+  provider: github
+  workflow: .github/workflows/deploy.yml
+  variables:
+    NODE_ENV: production
+    LOG_LEVEL: info
+
+# Cloud provider configuration
+cloud:
+  provider: aws
+  region: us-west-2
+  project: myapp-project
+
+# Database configuration
+database:
+  type: postgres
+  host: localhost
+  port: 5432
+  database: myapp
+  username: postgres
+  password: password
+
+# Monitoring configuration
+monitoring:
+  enabled: true
+  prometheus: http://localhost:9090
+  grafana: http://localhost:3000

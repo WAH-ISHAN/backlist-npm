@@ -178,3 +178,26 @@ Give us a ⭐ on GitHub if this saved you time!
 ---
 
 *Built with ❤️ for builders by [W.A.H. ISHAN](https://github.com/WAH-ISHAN).*
+
+---
+
+## 🛠️ DevOps CLI - All-in-One DevOps Command Center
+
+Looking for a unified DevOps CLI that combines Docker, Kubernetes, CI/CD, and cloud operations? Check out our new **[DevOps CLI](devops/)** module!
+
+### Features
+- **Docker & Compose**: Build, run, and manage containers
+- **Kubernetes**: Deploy, scale, rollback with kubectl
+- **Helm**: Chart management
+- **Terraform**: Infrastructure as Code
+- **CI/CD**: GitHub Actions, GitLab CI, Jenkins
+- **Cloud**: AWS, Azure, GCP support
+
+### Quick Start
+```bash
+cd devops
+make build
+./bin/devops --help
+```
+
+See **[devops/README.md](devops/README.md)** for full documentation.

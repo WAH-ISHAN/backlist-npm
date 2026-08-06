@@ -1,0 +1,100 @@
+version: '3.8'
+
+services:
+  # DevOps CLI - use this to run devops commands
+  devops:
+    build: .
+    image: devops-cli:latest
+    volumes:
+      # Mount Docker socket for Docker operations
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount kubectl config
+      - ~/.kube:/home/devops/.kube:ro
+      # Mount AWS credentials
+      - ~/.aws:/home/devops/.aws:ro
+      # Mount your project
+      - ..:/project
+    environment:
+      - DOCKER_HOST=unix:///var/run/docker.sock
+    working_dir: /project
+    command: ["--help"]
+    profiles:
+      - cli
+
+  # Example services for testing
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - DATABASE_URL=postgres://user:password@db:5432/myapp
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - db
+      - redis
+    profiles:
+      - services
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: myapp
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    profiles:
+      - services
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    profiles:
+      - services
+
+  # Kubernetes (for local development)
+  minikube:
+    image: ghcr.io/wah-ishan/minikube:latest
+    privileged: true
+    volumes:
+      - ~/.minikube:/home/devops/.minikube
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - MINIKUBE_HOME=/home/devops/.minikube
+    profiles:
+      - k8s
+
+  # Monitoring stack
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    profiles:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    profiles:
+      - monitoring
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
